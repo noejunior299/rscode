@@ -44,6 +44,15 @@ fn menu_bar_items_and_view_titles_resolve_per_scope() {
 }
 
 #[test]
+fn a_menu_title_without_a_scope_key_falls_back_to_its_message() {
+    let _pack = test_pack::set(json!({
+        "vs/workbench/contrib/files/browser/fileActions.contribution": { "copyPath": "Pfad kopieren" },
+    }));
+    assert_eq!(localize_in_or_message("ExplorerContext", "Copy Path"), "Pfad kopieren", "no ExplorerContext scope in the reference dump");
+    assert_eq!(localize_in_or_message("ExplorerContext", "Some Folder"), "Some Folder", "a title that is no upstream message stays");
+}
+
+#[test]
 fn the_build_index_holds_workbench_messages() {
     assert!(INDEX.lines().any(|line| line == "vs/workbench/contrib/localization/common/localizationsActions\tchooseLocale\tSelect Display Language"));
     assert!(INDEX.lines().any(|line| line == "vs/workbench/services/localization/electron-browser/localeService\trestart\t&&Restart"), "an object key with a comment");

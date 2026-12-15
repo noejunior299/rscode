@@ -24,6 +24,18 @@ fn no_context() -> HashMap<String, Value> {
     HashMap::new()
 }
 
+/// fileActions.contribution.ts `copyPath`: a context menu's title follows the pack by its message.
+#[test]
+fn context_menu_titles_follow_the_display_language_pack() {
+    let _pack = crate::nls::test_pack::set(json!({
+        "vs/workbench/contrib/files/browser/fileActions.contribution": { "copyPath": "Pfad kopieren" },
+    }));
+    let mut item = command("copyFilePath", "Copy Path", "6_copypath", 0.);
+    item.menu = MenuId::ExplorerContext;
+    let actions = menu_actions(&[item], MenuId::ExplorerContext, &no_context());
+    assert_eq!(actions, [MenuAction::Command { id: "copyFilePath".into(), title: "Pfad kopieren".into(), enabled: true, checked: false, alt: None }]);
+}
+
 #[test]
 fn group_sorting() {
     let registry = [command("one", "FOO", "0_hello", 0.), command("two", "FOO", "hello", 0.), command("three", "FOO", "Hello", 0.), command("four", "FOO", "", 0.), command("five", "FOO", "navigation", 0.)];

@@ -1424,7 +1424,7 @@ pub fn menu_group_actions(registry: &[MenuItem], menu: MenuId, context: &dyn Con
     // The main menu's titles name its menus: electron-main/menubar.ts labels them with its own `localize` calls.
     let localize = |title: String| match menu {
         MenuId::MenubarMainMenu => title,
-        _ => crate::nls::localize_in(&format!("{menu:?}"), &title).into_owned(),
+        _ => crate::nls::localize_in_or_message(&format!("{menu:?}"), &title).into_owned(),
     };
     let mut actions = Vec::new();
     let mut group: Option<&str> = None;
