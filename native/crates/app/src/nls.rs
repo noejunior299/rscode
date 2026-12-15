@@ -179,21 +179,6 @@ pub fn localize_in<'a>(scope: &str, english: &'a str) -> Cow<'a, str> {
     }
 }
 
-/// A menu item's `localize`: its key in the menu's scope (`localize_in`), and for a menu the reference dump has no
-/// scope for (the context menus), the build index's text for the English message, as a palette item without a key
-/// falls back. shortcut: a message two modules translate differently gets the first module's text.
-pub fn localize_in_or_message<'a>(scope: &str, english: &'a str) -> Cow<'a, str> {
-    let localized = localize_in(scope, english);
-    if &*localized != english {
-        return localized;
-    }
-    #[cfg(test)]
-    if let Some(contents) = test_pack::CONTENTS.with_borrow(Clone::clone) {
-        return Cow::Owned(translations_from(INDEX, &contents).get(english).cloned().unwrap_or_else(|| english.to_owned()));
-    }
-    localize(english)
-}
-
 fn scoped<'a>(contents: &Value, scope: &str, english: &'a str) -> Cow<'a, str> {
     match crate::command_palette::REFERENCE["nlsKeys"][scope][english].as_str() {
         Some(key) => keyed(contents, key, english),
@@ -211,6 +196,10 @@ fn keyed<'a>(contents: &Value, key: &str, english: &'a str) -> Cow<'a, str> {
 
 /// `localize`: the active language pack's text for an English workbench message.
 fn localize(english: &str) -> Cow<'_, str> {
+    #[cfg(test)]
+    if let Some(contents) = test_pack::CONTENTS.with_borrow(Clone::clone) {
+        return translations_from(INDEX, &contents).get(english).map_or(Cow::Borrowed(english), |translated| Cow::Owned(translated.clone()));
+    }
     match TRANSLATIONS.get().and_then(|translations| translations.get(english)) {
         Some(translated) => Cow::Owned(translated.clone()),
         None => Cow::Borrowed(english),

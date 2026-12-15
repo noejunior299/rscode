@@ -343,6 +343,15 @@ fn markers_tooltip(stats: MarkerStatistics) -> String {
     }
 }
 
+/// `packNumber`.
+fn pack_number(count: usize) -> String {
+    match count {
+        10000.. => "10K+".into(),
+        1000.. => format!("{}K", count.to_string().chars().next().unwrap_or('0')),
+        _ => count.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -360,15 +369,6 @@ mod tests {
         let stats = |errors, warnings, infos| MarkerStatistics { errors, warnings, infos, unknowns: 0 };
         assert_eq!(markers_tooltip(stats(0, 0, 0)), "Keine Probleme");
         assert_eq!(markers_tooltip(stats(2, 1, 3)), "Fehler: 2, Warnungen: 1, Infos: 3");
-    }
-}
-
-/// `packNumber`.
-fn pack_number(count: usize) -> String {
-    match count {
-        10000.. => "10K+".into(),
-        1000.. => format!("{}K", count.to_string().chars().next().unwrap_or('0')),
-        _ => count.to_string(),
     }
 }
 

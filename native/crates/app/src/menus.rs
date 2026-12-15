@@ -6,6 +6,7 @@
 mod tests;
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use exthost::scan::ScannedExtension;
@@ -922,6 +923,26 @@ pub fn workbench_menus() -> Vec<MenuItem> {
     if crate::product::is_stable() { STABLE.clone() } else { OSS.clone() }
 }
 
+/// The `(menu, title)` pairs the static tables build (`WORKBENCH_MENUS` and the other tables of
+/// `build_workbench_menus`, toggled and Alt titles included): the only titles `menu_group_actions` may translate by
+/// their English message, because a runtime title can be a folder, repository, branch or profile name, and an
+/// extension-contributed title is the extension's own text, as upstream shows it.
+static BUILT_IN_TITLES: LazyLock<HashSet<(MenuId, String)>> = LazyLock::new(|| {
+    let mut titles = HashSet::new();
+    for item in build_workbench_menus(false).into_iter().chain(build_workbench_menus(true)) {
+        titles.insert((item.menu, item.title.clone()));
+        if let Entry::Command { toggled, alt, .. } = &item.entry {
+            if let Some(title) = toggled.as_ref().and_then(|toggled| toggled.title.clone()) {
+                titles.insert((item.menu, title));
+            }
+            if let Some(alt) = alt {
+                titles.insert((item.menu, alt.title.clone()));
+            }
+        }
+    }
+    titles
+});
+
 fn build_workbench_menus(stable: bool) -> Vec<MenuItem> {
     let mut items = Vec::new();
     for (menu, submenu, id, title, group, order, when, precondition) in WORKBENCH_MENUS.iter().copied() {
@@ -1422,9 +1443,22 @@ pub fn menu_group_actions(registry: &[MenuItem], menu: MenuId, context: &dyn Con
     let mut items: Vec<&MenuItem> = registry.iter().filter(|item| item.menu == menu && keep(&item.group) && holds(&item.when)).collect();
     items.sort_by(|a, b| compare_menu_items(a, b));
     // The main menu's titles name its menus: electron-main/menubar.ts labels them with its own `localize` calls.
-    let localize = |title: String| match menu {
-        MenuId::MenubarMainMenu => title,
-        _ => crate::nls::localize_in_or_message(&format!("{menu:?}"), &title).into_owned(),
+    // shortcut: a built-in title the reference dump has no scope key for (the context menus) falls back to the build
+    // index's text for its message, as a palette item without a key does; a message two modules translate
+    // differently gets the first module's text. Runtime and extension titles stay on their scope lookup.
+    let localize = |title: String| {
+        if menu == MenuId::MenubarMainMenu {
+            return title;
+        }
+        let localized = crate::nls::localize_in(&format!("{menu:?}"), &title);
+        if &*localized != title {
+            return localized.into_owned();
+        }
+        if BUILT_IN_TITLES.contains(&(menu, title.clone())) {
+            crate::nls::localize_key(None, &title).into_owned()
+        } else {
+            title
+        }
     };
     let mut actions = Vec::new();
     let mut group: Option<&str> = None;
@@ -1433,7 +1467,7 @@ pub fn menu_group_actions(registry: &[MenuItem], menu: MenuId, context: &dyn Con
             Entry::Command { id, precondition, toggled, alt } => {
                 let toggled = toggled.as_ref().filter(|toggled| toggled.condition.evaluate(context));
                 let title = toggled.and_then(|toggled| toggled.title.clone()).unwrap_or_else(|| item.title.clone());
-                let alt = alt.as_ref().filter(|alt| holds(&alt.precondition)).map(|alt| (alt.id.clone(), alt.title.clone()));
+                let alt = alt.as_ref().filter(|alt| holds(&alt.precondition)).map(|alt| (alt.id.clone(), localize(alt.title.clone())));
                 MenuAction::Command { id: id.clone(), title: localize(title), enabled: holds(precondition), checked: toggled.is_some(), alt }
             }
             Entry::Submenu { submenu, toggled } => {

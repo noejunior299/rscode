@@ -44,12 +44,12 @@ fn menu_bar_items_and_view_titles_resolve_per_scope() {
 }
 
 #[test]
-fn a_menu_title_without_a_scope_key_falls_back_to_its_message() {
+fn a_message_without_a_key_follows_the_display_language_pack() {
     let _pack = test_pack::set(json!({
         "vs/workbench/contrib/files/browser/fileActions.contribution": { "copyPath": "Pfad kopieren" },
     }));
-    assert_eq!(localize_in_or_message("ExplorerContext", "Copy Path"), "Pfad kopieren", "no ExplorerContext scope in the reference dump");
-    assert_eq!(localize_in_or_message("ExplorerContext", "Some Folder"), "Some Folder", "a title that is no upstream message stays");
+    assert_eq!(localize_key(None, "Copy Path"), "Pfad kopieren", "the build index's text for the message");
+    assert_eq!(localize_key(None, "Some Folder"), "Some Folder", "a title that is no upstream message stays");
 }
 
 #[test]

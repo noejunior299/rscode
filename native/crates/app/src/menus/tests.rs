@@ -36,6 +36,31 @@ fn context_menu_titles_follow_the_display_language_pack() {
     assert_eq!(actions, [MenuAction::Command { id: "copyFilePath".into(), title: "Pfad kopieren".into(), enabled: true, checked: false, alt: None }]);
 }
 
+/// titleBarActions.ts `provideCustomTitleContextMenu`: a folder's name is user data, even when it is a message.
+#[test]
+fn a_runtime_title_that_is_a_workbench_message_stays_unchanged() {
+    let _pack = crate::nls::test_pack::set(json!({
+        "vs/workbench/contrib/debug/browser/debug.contribution": { "debugCategory": "Debuggen" },
+    }));
+    let mut item = command("reveal1", "Debug", "1_file", 0.);
+    item.menu = MenuId::TitleBarTitleContext;
+    let actions = menu_actions(&[item], MenuId::TitleBarTitleContext, &no_context());
+    assert_eq!(actions, [MenuAction::Command { id: "reveal1".into(), title: "Debug".into(), enabled: true, checked: false, alt: None }]);
+}
+
+/// fileActions.contribution.ts `deleteFile`: the Alt-held title of Delete.
+#[test]
+fn alt_titles_follow_the_display_language_pack() {
+    let _pack = crate::nls::test_pack::set(json!({
+        "vs/workbench/contrib/files/browser/fileActions.contribution": { "deleteFile": "Endgültig löschen" },
+    }));
+    let mut item = command("moveFileToTrash", "Delete", "", 0.);
+    item.menu = MenuId::ExplorerContext;
+    item.entry = Entry::Command { id: "moveFileToTrash".into(), precondition: None, toggled: None, alt: Some(Alt { id: "deleteFile".into(), title: "Delete Permanently".into(), precondition: None }) };
+    let actions = menu_actions(&[item], MenuId::ExplorerContext, &no_context());
+    assert_eq!(actions, [MenuAction::Command { id: "moveFileToTrash".into(), title: "Delete".into(), enabled: true, checked: false, alt: Some(("deleteFile".into(), "Endgültig löschen".into())) }]);
+}
+
 #[test]
 fn group_sorting() {
     let registry = [command("one", "FOO", "0_hello", 0.), command("two", "FOO", "hello", 0.), command("three", "FOO", "Hello", 0.), command("four", "FOO", "", 0.), command("five", "FOO", "navigation", 0.)];
