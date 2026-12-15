@@ -324,21 +324,42 @@ fn hint_decoration(left: f32, width: f32, foreground: Option<Rgba>, border: Opti
     decoration.into_any_element()
 }
 
-/// `getMarkersTooltip`.
+/// `getMarkersTooltip`: markers.contribution.ts `totalErrors`/`totalWarnings`/`totalInfos`/`noProblems`.
 fn markers_tooltip(stats: MarkerStatistics) -> String {
+    let count = |key: &str, english: &str, value: usize| crate::nls::localize_key(Some(key), english).replace("{0}", &value.to_string());
     let mut titles = Vec::new();
     if stats.errors > 0 {
-        titles.push(format!("Errors: {}", stats.errors));
+        titles.push(count("vs/workbench/contrib/markers/browser/markers.contribution#totalErrors", "Errors: {0}", stats.errors));
     }
     if stats.warnings > 0 {
-        titles.push(format!("Warnings: {}", stats.warnings));
+        titles.push(count("vs/workbench/contrib/markers/browser/markers.contribution#totalWarnings", "Warnings: {0}", stats.warnings));
     }
     if stats.infos > 0 {
-        titles.push(format!("Infos: {}", stats.infos));
+        titles.push(count("vs/workbench/contrib/markers/browser/markers.contribution#totalInfos", "Infos: {0}", stats.infos));
     }
     match titles.is_empty() {
-        true => "No Problems".into(),
+        true => crate::nls::localize_key(Some("vs/workbench/contrib/markers/browser/markers.contribution#noProblems"), "No Problems").into_owned(),
         false => titles.join(", "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// markers.contribution.ts `getMarkersTooltip`.
+    #[test]
+    fn markers_tooltip_follows_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(json!({
+            "vs/workbench/contrib/markers/browser/markers.contribution": {
+                "totalErrors": "Fehler: {0}", "totalWarnings": "Warnungen: {0}", "totalInfos": "Infos: {0}", "noProblems": "Keine Probleme",
+            },
+        }));
+        let stats = |errors, warnings, infos| MarkerStatistics { errors, warnings, infos, unknowns: 0 };
+        assert_eq!(markers_tooltip(stats(0, 0, 0)), "Keine Probleme");
+        assert_eq!(markers_tooltip(stats(2, 1, 3)), "Fehler: 2, Warnungen: 1, Infos: 3");
     }
 }
 

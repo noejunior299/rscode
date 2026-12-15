@@ -272,6 +272,24 @@ pub fn resource_markers(mut markers: Vec<Arc<Marker>>) -> Vec<ResourceMarkers> {
     resources
 }
 
+/// messages.ts `MARKERS_PANEL_NO_PROBLEMS_ACTIVE_FILE_BUILT`/`MARKERS_PANEL_NO_PROBLEMS_BUILT`.
+fn no_problems_text(active_file: bool) -> String {
+    let (key, english) = if active_file {
+        ("vs/workbench/contrib/markers/browser/messages#markers.panel.no.problems.activeFile.build", "No problems have been detected in the current file.")
+    } else {
+        ("vs/workbench/contrib/markers/browser/messages#markers.panel.no.problems.build", "No problems have been detected in the workspace.")
+    };
+    crate::nls::localize_key(Some(key), english).into_owned()
+}
+
+/// messages.ts `MARKERS_PANEL_NO_PROBLEMS_FILTERS` and markersView.ts `clearFilter`.
+fn filtered_problems_text() -> (String, String) {
+    (
+        crate::nls::localize_key(Some("vs/workbench/contrib/markers/browser/messages#markers.panel.no.problems.filters"), "No results found with provided filter criteria.").into_owned(),
+        crate::nls::localize_key(Some("vs/workbench/contrib/markers/browser/markersView#clearFilter"), "Clear Filters").into_owned(),
+    )
+}
+
 impl Workbench {
     /// markers.contribution.ts registers the Problems container in the panel at order 0.
     pub(super) fn register_problems_panel_view(&mut self) {
@@ -845,18 +863,18 @@ impl Workbench {
         };
         if !filtered_out {
             // A block, so the text wraps in a narrow view as the reference's does.
-            let text = if self.problems.active_file { "No problems have been detected in the current file." } else { "No problems have been detected in the workspace." };
-            return message.child(text);
+            return message.child(no_problems_text(self.problems.active_file));
         }
+        let (filtered_text, clear_filters) = filtered_problems_text();
         let message = message.flex().flex_wrap();
         let link = div()
             .id("problems-clear-filters")
             .ml(px(4.))
             .cursor_pointer()
             .underline()
-            .child("Clear Filters")
+            .child(clear_filters)
             .on_click(cx.listener(|workbench, _, window, cx| workbench.clear_problems_filters(window, cx)));
-        message.child("No results found with provided filter criteria.").child(link).child(".")
+        message.child(filtered_text).child(link).child(".")
     }
 
     /// `clearFilters`: the text, the excluded files and every severity back to their defaults.
@@ -1102,6 +1120,22 @@ mod tests {
         let resources = resource_markers(markers);
         let order: Vec<(&str, Vec<(u8, usize)>)> = resources.iter().map(|resource| (resource.resource.as_str(), resource.markers.iter().map(|marker| (marker.severity, marker.start_line)).collect())).collect();
         assert_eq!(order, [("file:///a.ts", vec![(ERROR, 7), (WARNING, 2), (WARNING, 9)]), ("file:///c.ts", vec![(ERROR, 5)]), ("file:///b.ts", vec![(WARNING, 3)])]);
+    }
+
+    /// markersView.ts `renderMessage`.
+    #[test]
+    fn problems_empty_messages_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(json!({
+            "vs/workbench/contrib/markers/browser/messages": {
+                "markers.panel.no.problems.build": "Keine Probleme im Workspace erkannt.",
+                "markers.panel.no.problems.activeFile.build": "Keine Probleme in der aktuellen Datei erkannt.",
+                "markers.panel.no.problems.filters": "Keine Ergebnisse mit den angegebenen Filterkriterien gefunden.",
+            },
+            "vs/workbench/contrib/markers/browser/markersView": { "clearFilter": "Filter löschen" },
+        }));
+        assert_eq!(no_problems_text(false), "Keine Probleme im Workspace erkannt.");
+        assert_eq!(no_problems_text(true), "Keine Probleme in der aktuellen Datei erkannt.");
+        assert_eq!(filtered_problems_text(), ("Keine Ergebnisse mit den angegebenen Filterkriterien gefunden.".to_owned(), "Filter löschen".to_owned()));
     }
 
     #[test]

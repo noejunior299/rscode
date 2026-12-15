@@ -509,15 +509,26 @@ fn choose_opener(valid: &[ValidOpener]) -> Choice<'_> {
     }
 }
 
+/// externalUriOpenerService.ts `showOpenerPrompt`: `selectOpenerPlaceHolder`, `getDefaultOpenerLabel` and `selectOpenerConfigureTitle`.
+fn opener_prompt_texts(href: &str) -> (String, String, String) {
+    (
+        crate::nls::localize_key(Some("vs/workbench/contrib/externalUriOpener/common/externalUriOpenerService#selectOpenerPlaceHolder"), "How would you like to open: {0}").replace("{0}", href),
+        crate::nls::localize_key(Some("vs/workbench/contrib/externalUriOpener/common/externalUriOpenerService#selectOpenerDefaultLabel"), "Open in Default Browser").into_owned(),
+        crate::nls::localize_key(Some("vs/workbench/contrib/externalUriOpener/common/externalUriOpenerService#selectOpenerConfigureTitle"), "Configure default opener...").into_owned(),
+    )
+}
+
 /// `showOpenerPrompt`: the openers, the default browser, and a way to configure the default.
 async fn prompt_for_opener(workbench: &WeakEntity<Workbench>, openers: &[ValidOpener], context: &OpenContext<'_>, cx: &mut AsyncWindowContext) -> bool {
+    let href = Uri::parse(context.href).map(|uri| uri.to_string(false)).unwrap_or_else(|_| context.href.to_owned());
+    let (placeholder, default_label, configure_label) = opener_prompt_texts(&href);
     let mut items: Vec<Entry> = openers.iter().enumerate().map(|(handle, valid)| Entry::Item(Item { handle: handle as i64, label: valid.opener.label.clone(), ..Item::default() })).collect();
     let default_handle = openers.len() as i64;
-    items.push(Entry::Item(Item { handle: default_handle, label: "Open in Default Browser".into(), ..Item::default() }));
+    items.push(Entry::Item(Item { handle: default_handle, label: default_label, ..Item::default() }));
     items.push(Entry::Separator(None));
-    items.push(Entry::Item(Item { handle: default_handle + 1, label: "Configure default opener...".into(), ..Item::default() }));
+    items.push(Entry::Item(Item { handle: default_handle + 1, label: configure_label, ..Item::default() }));
     let mut input = QuickInput::new(0, Kind::QuickPick);
-    input.placeholder = Some(format!("How would you like to open: {}", Uri::parse(context.href).map(|uri| uri.to_string(false)).unwrap_or_else(|_| context.href.to_owned())));
+    input.placeholder = Some(placeholder);
     input.set_items(items);
     let Ok(picked) = workbench.update_in(cx, |workbench, window, cx| workbench.choose(input, window, cx)) else { return true };
     // A dismissed prompt still cancels the default opener.
@@ -623,6 +634,22 @@ mod tests {
         assert_eq!(pick(&[valid("a", 2), valid("b", 1)]), "a");
         assert_eq!(pick(&[valid("a", 2), valid("b", 2)]), "prompt");
         assert_eq!(pick(&[valid("a", 3), valid("b", 2)]), "a");
+    }
+
+    /// externalUriOpenerService.ts `showOpenerPrompt`.
+    #[test]
+    fn opener_prompt_texts_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(json!({
+            "vs/workbench/contrib/externalUriOpener/common/externalUriOpenerService": {
+                "selectOpenerPlaceHolder": "Wie soll {0} geöffnet werden?",
+                "selectOpenerDefaultLabel": "Im Standardbrowser öffnen",
+                "selectOpenerConfigureTitle": "Standard-Opener konfigurieren...",
+            },
+        }));
+        assert_eq!(
+            opener_prompt_texts("https://example.com"),
+            ("Wie soll https://example.com geöffnet werden?".to_owned(), "Im Standardbrowser öffnen".to_owned(), "Standard-Opener konfigurieren...".to_owned())
+        );
     }
 
     /// mainThreadUriOpeners.ts `canOpen`: `$canOpenUri` answers a priority, or a priority and a `targetUri`.
