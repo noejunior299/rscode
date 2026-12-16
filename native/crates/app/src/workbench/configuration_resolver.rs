@@ -195,7 +195,7 @@ async fn show_user_input(this: &WeakEntity<Workbench>, cx: &mut AsyncWindowConte
         return Err(undefined_input_error(variable));
     };
     let kind = info["type"].as_str().unwrap_or_default();
-    let missing = |attribute: &str| input_missing_attribute_error(variable, &kind, attribute);
+    let missing = |attribute: &str| input_missing_attribute_error(variable, kind, attribute);
     let key = format!("{section}.{variable}");
     let previous = this.update(cx, |workbench, _| read_input_lru(&workbench.workspace_storage.lock().unwrap()).into_iter().find(|(stored, _)| *stored == key).map(|(_, value)| value)).map_err(|_| "Canceled".to_owned())?;
     let top = commands.get(&format!("input:{variable}")).and_then(Value::as_str).map(str::to_owned).or(previous).or_else(|| info["default"].as_str().map(str::to_owned));
