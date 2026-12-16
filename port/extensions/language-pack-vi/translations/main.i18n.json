@@ -5744,6 +5744,7 @@
 			"allProfileSettingWhileInNonDefaultProfileSetting": "Không thể áp dụng cài đặt này vì {0} đã quy định dùng chung cài đặt này cho tất cả hồ sơ. Hệ thống sẽ dùng giá trị từ hồ sơ mặc định.",
 			"defaultProfileSettingWhileNonDefaultActive": "Không thể áp dụng cài đặt này khi đang dùng hồ sơ khác với hồ sơ mặc định. Cài đặt sẽ có hiệu lực khi bạn dùng hồ sơ mặc định.",
 			"editTtile": "Chỉnh sửa",
+			"layoutNotActive": "Bố cục của tệp cài đặt này không hoạt động. Hãy chuyển sang bố cục đó để thay đổi cài đặt tại đây.",
 			"manage workspace trust": "Quản lý độ tin cậy của không gian làm việc",
 			"unknown configuration setting": "Cài đặt cấu hình không xác định",
 			"unsupportLanguageOverrideSetting": "Không thể áp dụng cài đặt này vì cài đặt chưa được đăng ký để ghi đè theo ngôn ngữ.",
@@ -8310,7 +8311,8 @@
 		},
 		"vs/workbench/services/preferences/browser/preferencesService": {
 			"defaultKeybindings": "Phím tắt mặc định",
-			"openFolderFirst": "Hãy mở thư mục hoặc không gian làm việc trước khi tạo cài đặt cho thư mục hoặc không gian làm việc."
+			"openFolderFirst": "Hãy mở thư mục hoặc không gian làm việc trước khi tạo cài đặt cho thư mục hoặc không gian làm việc.",
+			"switchToNamedLayoutFirst": "Hãy chuyển sang bố cục có tên trước để thay đổi cài đặt bố cục."
 		},
 		"vs/workbench/services/preferences/common/preferencesEditorInput": {
 			"settingsEditor2InputName": "Cài đặt"

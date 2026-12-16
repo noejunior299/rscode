@@ -5742,6 +5742,7 @@
 			"allProfileSettingWhileInNonDefaultProfileSetting": "Denne innstillingen kan ikke brukes her fordi innstillingen {0} gjør at den gjelder for alle profiler. Verdien fra standardprofilen brukes i stedet.",
 			"defaultProfileSettingWhileNonDefaultActive": "Denne innstillingen kan ikke brukes mens en annen profil enn standardprofilen er aktiv. Den tas i bruk når standardprofilen er aktiv.",
 			"editTtile": "Rediger",
+			"layoutNotActive": "Oppsettet til denne innstillingsfilen er ikke aktivt. Bytt til oppsettet for å endre innstillingene her.",
 			"manage workspace trust": "Administrer klarering av arbeidsområdet",
 			"unknown configuration setting": "Ukjent konfigurasjonsinnstilling",
 			"unsupportLanguageOverrideSetting": "Denne innstillingen kan ikke brukes fordi den ikke er registrert for språkspesifikk overstyring.",
@@ -8308,7 +8309,8 @@
 		},
 		"vs/workbench/services/preferences/browser/preferencesService": {
 			"defaultKeybindings": "Standard hurtigtaster",
-			"openFolderFirst": "Åpne en mappe eller et arbeidsområde først for å opprette innstillinger for arbeidsområdet eller mappen."
+			"openFolderFirst": "Åpne en mappe eller et arbeidsområde først for å opprette innstillinger for arbeidsområdet eller mappen.",
+			"switchToNamedLayoutFirst": "Bytt til et navngitt oppsett først for å endre oppsettinnstillinger."
 		},
 		"vs/workbench/services/preferences/common/preferencesEditorInput": {
 			"settingsEditor2InputName": "Innstillinger"
