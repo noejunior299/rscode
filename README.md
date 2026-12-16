@@ -109,29 +109,29 @@ Left out on purpose: AI features, Microsoft services, telemetry, remote and tunn
 ## Translation
 
 <!-- translation:start -->
-![RSCode checks the language pack at 7124 of 7693 detected UI sites.](port/assets/translation.svg)
+![RSCode checks the language pack at 7129 of 7693 detected UI sites.](port/assets/translation.svg)
 
 A command in the palette and the same command in a menu count separately. Of 5588 distinct English messages, 5349 have at least one lookup. A pack entry can keep the English wording.
 
 <details><summary>Language packs and counting method</summary>
 
-The [offline inventory](port/tools/readme-translation.ts) compares the core UI with VS Code 1.151.0. It skips extension text and parts marked removed or inapplicable. It flags 569 possible missing lookups and excludes 2173 unmatched strings pending review. Run `bun port/tools/readme-translation.ts --inventory` to see each use.
+The [offline inventory](port/tools/readme-translation.ts) compares the core UI with VS Code 1.151.0. It skips extension text and parts marked removed or inapplicable. It flags 564 possible missing lookups and excludes 2173 unmatched strings pending review. Run `bun port/tools/readme-translation.ts --inventory` to see each use.
 
-- 中文(繁體) (`zh-tw`, v1.148.0) · 7040 of 7124 sites
-- 中文(简体) (`zh-cn`, v1.148.0) · 7040 of 7124 sites
-- 日本語 (`ja`, v1.148.0) · 7040 of 7124 sites
-- 한국어 (`ko`, v1.148.0) · 7040 of 7124 sites
-- Deutsch (`de`, v1.148.0) · 7040 of 7124 sites
-- français (`fr`, v1.148.0) · 7040 of 7124 sites
-- español (`es`, v1.148.0) · 7040 of 7124 sites
-- русский (`ru`, v1.148.0) · 7040 of 7124 sites
-- italiano (`it`, v1.148.0) · 7040 of 7124 sites
-- português (Brasil) (`pt-br`, v1.148.0) · 7040 of 7124 sites
-- Türkçe (`tr`, v1.148.0) · 7040 of 7124 sites
-- čeština (`cs`, v1.148.0) · 7040 of 7124 sites
-- polski (`pl`, v1.148.0) · 7040 of 7124 sites
-- norsk bokmål (`nb`, v1.0.0) · 7124 of 7124 sites
-- Tiếng Việt (`vi`, v1.0.0) · 7124 of 7124 sites
+- 中文(繁體) (`zh-tw`, v1.148.0) · 7040 of 7129 sites
+- 中文(简体) (`zh-cn`, v1.148.0) · 7040 of 7129 sites
+- 日本語 (`ja`, v1.148.0) · 7040 of 7129 sites
+- 한국어 (`ko`, v1.148.0) · 7040 of 7129 sites
+- Deutsch (`de`, v1.148.0) · 7040 of 7129 sites
+- français (`fr`, v1.148.0) · 7040 of 7129 sites
+- español (`es`, v1.148.0) · 7040 of 7129 sites
+- русский (`ru`, v1.148.0) · 7040 of 7129 sites
+- italiano (`it`, v1.148.0) · 7040 of 7129 sites
+- português (Brasil) (`pt-br`, v1.148.0) · 7040 of 7129 sites
+- Türkçe (`tr`, v1.148.0) · 7040 of 7129 sites
+- čeština (`cs`, v1.148.0) · 7040 of 7129 sites
+- polski (`pl`, v1.148.0) · 7040 of 7129 sites
+- norsk bokmål (`nb`, v1.0.0) · 7127 of 7129 sites
+- Tiếng Việt (`vi`, v1.0.0) · 7127 of 7129 sites
 
 </details>
 <!-- translation:end -->
