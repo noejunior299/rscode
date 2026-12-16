@@ -1655,6 +1655,9 @@
 			"openerFailedMessage": "Kunne ikke åpne URI-en med «{0}»: {1}",
 			"openerFailedUseDefault": "Åpne med standardprogrammet"
 		},
+		"vs/workbench/api/browser/mainThreadWebviewPanels": {
+			"webviewPanel.extensionUnavailable": "Denne visningen kan ikke gjenopprettes fordi utvidelsen som opprettet den ('{0}') ikke er installert eller aktivert."
+		},
 		"vs/workbench/api/browser/mainThreadWebviews": {
 			"errorMessage": "Det oppstod en feil under innlasting av visningen: {0}"
 		},
@@ -1921,6 +1924,9 @@
 			"positionActivityBarDefault": "Flytt aktivitetsfeltet til siden",
 			"positionActivityBarTop": "Flytt aktivitetsfeltet til toppen",
 			"previousSideBarView": "Forrige visning i primært sidefelt"
+		},
+		"vs/workbench/browser/parts/activitybar/menuActivityBar": {
+			"menuActivityBar.titleWithActivity": "{0} - {1}"
 		},
 		"vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions": {
 			"closeSecondarySideBar": "Skjul sekundært sidefelt",
@@ -5722,7 +5728,9 @@
 			"unsupportedMachineSetting": "Denne innstillingen kan bare brukes i brukerinnstillingene i et lokalt vindu eller i de eksterne innstillingene i et eksternt vindu.",
 			"unsupportedPolicySetting": "Denne innstillingen kan ikke brukes fordi den er angitt i systempolicyen.",
 			"unsupportedWindowSetting": "Denne innstillingen kan ikke brukes i dette arbeidsområdet. Den tas i bruk når du åpner den aktuelle arbeidsområdemappen direkte.",
-			"untrustedSetting": "Denne innstillingen kan bare brukes i et klarert arbeidsområde."
+			"untrustedSetting": "Denne innstillingen kan bare brukes i et klarert arbeidsområde.",
+			"unsupportedLayoutLanguageOverrideSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere språkspesifikke verdier.",
+			"unsupportedLayoutSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere den."
 		},
 		"vs/workbench/contrib/preferences/browser/preferencesWidgets": {
 			"folderSettings": "Mappe",

@@ -105,6 +105,11 @@ fn title_bars(part: Part) -> [&'static str; 2] {
     if part == Part::AuxiliaryBar { AUXILIARY_BAR_TITLE_BARS } else { PANEL_TITLE_BARS }
 }
 
+/// menuActivityBar.ts `menuActivityBar.titleWithActivity`.
+fn tab_badge_hover_title(title: &str, description: &str) -> String {
+    crate::nls::localize_args("vs/workbench/browser/parts/activitybar/menuActivityBar#menuActivityBar.titleWithActivity", "{0} - {1}", &[title, description])
+}
+
 /// A global title action: its codicon, tooltip, command and whether it is toggled.
 type GlobalAction = (&'static str, &'static str, &'static str, bool);
 
@@ -868,7 +873,7 @@ impl Workbench {
             (None, None) => HoverContent::Text(tab.title.to_string()),
             (command, Some(badge)) => {
                 let title = command.map_or(tab.title.to_string(), |command| self.keybindings.resolver.append_keybinding(tab.title, command, &self.key_context(window)));
-                HoverContent::Text(format!("{title} - {}", badge.description))
+                HoverContent::Text(tab_badge_hover_title(&title, &badge.description))
             }
         };
         self.hover_target(SharedString::from(format!("composite-tab-hover-{}", tab.id)), content, HoverOptions::composite_bar(position))
@@ -1211,5 +1216,14 @@ mod tests {
                 assert_eq!((radii.top_left, radii.top_right), (Some(px(8.).into()), Some(px(8.).into())));
             }
         });
+    }
+
+    /// menuActivityBar.ts `menuActivityBar.titleWithActivity`.
+    #[test]
+    fn tab_badge_hover_title_follows_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(json!({
+            "vs/workbench/browser/parts/activitybar/menuActivityBar": { "menuActivityBar.titleWithActivity": "{0} - {1} (Badge)" },
+        }));
+        assert_eq!(tab_badge_hover_title("Problems", "2 errors"), "Problems - 2 errors (Badge)");
     }
 }
