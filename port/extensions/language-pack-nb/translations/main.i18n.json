@@ -1337,6 +1337,17 @@
 			"openWorkspace": "&&Åpne",
 			"openWorkspaceTitle": "Åpne arbeidsområde fra fil"
 		},
+		"vs/platform/environment/node/argv": {
+			"deprecated.useInstead": "Bruk {0} i stedet."
+		},
+		"vs/platform/environment/node/argvHelper": {
+			"deprecatedArgument": "Alternativet '{0}' er utdatert: {1}",
+			"emptyValue": "Alternativet '{0}' krever en verdi som ikke er tom. Alternativet ignoreres.",
+			"gotoValidation": "Argumenter i `--goto`-modus skal være på formatet `FILE(:LINE(:CHARACTER))`.",
+			"multipleValues": "Alternativet '{0}' er definert mer enn én gang. Bruker verdien '{1}'.",
+			"unknownOption": "Advarsel: '{0}' er ikke i listen over kjente alternativer, men ble likevel sendt til Electron/Chromium.",
+			"unknownSubCommandOption": "Advarsel: '{0}' er ikke i listen over kjente alternativer for underkommandoen '{1}'"
+		},
 		"vs/platform/extensionManagement/common/abstractExtensionManagementService": {
 			"incompatible platform": "Utvidelsen «{0}» er ikke tilgjengelig i {1} for plattformen {2}.",
 			"notFoundCompatibleDependency": "Kan ikke installere utvidelsen «{0}» fordi den ikke er kompatibel med gjeldende versjon av {1} (versjon {2}).",

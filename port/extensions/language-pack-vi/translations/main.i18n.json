@@ -1339,6 +1339,17 @@
 			"openWorkspace": "&&Mở",
 			"openWorkspaceTitle": "Mở không gian làm việc từ tệp"
 		},
+		"vs/platform/environment/node/argv": {
+			"deprecated.useInstead": "Thay vào đó hãy dùng {0}."
+		},
+		"vs/platform/environment/node/argvHelper": {
+			"deprecatedArgument": "Tùy chọn '{0}' đã lỗi thời: {1}",
+			"emptyValue": "Tùy chọn '{0}' yêu cầu giá trị không rỗng. Bỏ qua tùy chọn.",
+			"gotoValidation": "Các đối số trong chế độ `--goto` phải theo định dạng `FILE(:LINE(:CHARACTER))`.",
+			"multipleValues": "Tùy chọn '{0}' được định nghĩa nhiều hơn một lần. Đang dùng giá trị '{1}'.",
+			"unknownOption": "Cảnh báo: '{0}' không nằm trong danh sách tùy chọn đã biết nhưng vẫn được chuyển tới Electron/Chromium.",
+			"unknownSubCommandOption": "Cảnh báo: '{0}' không nằm trong danh sách tùy chọn đã biết cho lệnh con '{1}'"
+		},
 		"vs/platform/extensionManagement/common/abstractExtensionManagementService": {
 			"incompatible platform": "Tiện ích mở rộng '{0}' không có trên {1} cho nền tảng {2}.",
 			"notFoundCompatibleDependency": "Không thể cài đặt tiện ích mở rộng '{0}' vì tiện ích này không tương thích với phiên bản {1} hiện tại (phiên bản {2}).",

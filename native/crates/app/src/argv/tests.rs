@@ -135,3 +135,25 @@ fn help_matches_upstream_text() {
     assert_eq!(build_help_message("RSCode", "rscode", "1.147.0", OPTIONS, false, 80), include_str!("help-80.txt"));
     assert_eq!(build_help_message("RSCode", "rscode", "1.147.0", CHAT_OPTIONS, true, 60), include_str!("help-chat-60.txt"));
 }
+
+/// argvHelper.ts `parseAndValidate` warnings and the `--goto` error.
+#[test]
+fn argv_warnings_follow_the_display_language_pack() {
+    let _pack = crate::nls::test_pack::set(json!({
+        "vs/platform/environment/node/argvHelper": {
+            "unknownOption": "Ostrzeżenie: '{0}' nie znajduje się na liście znanych opcji, ale nadal jest przekazywana do Electron/Chromium.",
+            "unknownSubCommandOption": "Ostrzeżenie: '{0}' nie znajduje się na liście znanych opcji podpolecenia '{1}'",
+            "gotoValidation": "Argumenty w trybie `--goto` powinny mieć format `FILE(:LINE(:CHARACTER))`.",
+            "emptyValue": "Opcja '{0}' wymaga wartości niepustej. Ignorowanie opcji.",
+            "multipleValues": "Opcja '{0}' jest zdefiniowana więcej niż raz. Używanie wartości '{1}'.",
+            "deprecatedArgument": "Opcja '{0}' jest przestarzała: {1}",
+        },
+        "vs/platform/environment/node/argv": { "deprecated.useInstead": "Użyj {0} zamiast tego." },
+    }));
+    assert_eq!(unknown_option_warning("foo"), "Ostrzeżenie: 'foo' nie znajduje się na liście znanych opcji, ale nadal jest przekazywana do Electron/Chromium.");
+    assert_eq!(unknown_subcommand_option_warning("foo", "bar"), "Ostrzeżenie: 'foo' nie znajduje się na liście znanych opcji podpolecenia 'bar'");
+    assert_eq!(empty_value_warning("foo"), "Opcja 'foo' wymaga wartości niepustej. Ignorowanie opcji.");
+    assert_eq!(multiple_values_warning("foo", "last"), "Opcja 'foo' jest zdefiniowana więcej niż raz. Używanie wartości 'last'.");
+    assert_eq!(deprecated_option_warning("old", "new"), "Opcja 'old' jest przestarzała: Użyj new zamiast tego.");
+    assert_eq!(parse_and_validate(&strings(&["-g", "a.txt:x"])).unwrap_err(), "Argumenty w trybie `--goto` powinny mieć format `FILE(:LINE(:CHARACTER))`.");
+}
