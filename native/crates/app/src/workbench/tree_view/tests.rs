@@ -462,4 +462,38 @@ fn an_empty_tree_shown_before_its_drop_controller_accepts_drops(cx: &mut TestApp
         assert_eq!(args[0], VIEW);
         assert!(args[3].is_null());
     }
+
+}
+/// viewsExtensionPoint.ts registration messages and treeView.ts `no-dataprovider`.
+#[test]
+fn view_registration_messages_follow_the_display_language_pack() {
+    use super::{duplicate_view, duplicate_view_id, invalid_visibility_error, no_data_provider_message, property_can_be_string, property_must_be_string, unknown_view_container, unknown_view_type, view_container_requires_chat_sessions, validate_view_descriptors, view_container_requires_remote, views_must_be_array};
+
+    let _pack = crate::nls::test_pack::set(json!({
+        "vs/workbench/api/browser/viewsExtensionPoint": {
+            "ViewContainerRequiresProposedAPI": "Der Ansichtscontainer '{0}' erfordert 'enabledApiProposals: [\"contribViewsRemote\"]' in 'Remote'.",
+            "RequiresChatSessionsProposedAPI": "Der Ansichtscontainer '{0}' erfordert 'enabledApiProposals: [\"chatSessionsProvider\"]'.",
+            "ViewContainerDoesnotExist": "Der Ansichtscontainer '{0}' existiert nicht, und alle darin registrierten Ansichten werden zu 'Explorer' hinzugefügt.",
+            "duplicateView1": "Mehrere Ansichten mit derselben ID `{0}` können nicht registriert werden",
+            "duplicateView2": "Eine Ansicht mit der ID `{0}` ist bereits registriert.",
+            "unknownViewType": "Unbekannter Ansichtstyp `{0}`.",
+            "requirearray": "Ansichten müssen ein Array sein",
+            "requirestring": "Die Eigenschaft `{0}` ist erforderlich und muss vom Typ `string` sein",
+            "optstring": "Die Eigenschaft `{0}` kann weggelassen werden oder muss vom Typ `string` sein",
+            "optenum": "Die Eigenschaft `{0}` kann weggelassen werden oder muss eines von {1} sein",
+        },
+        "vs/workbench/browser/parts/views/treeView": { "no-dataprovider": "Es ist kein Datenprovider registriert, der Ansichtsdaten bereitstellen kann." },
+    }));
+    assert_eq!(view_container_requires_remote("remote"), "Der Ansichtscontainer 'remote' erfordert 'enabledApiProposals: [\"contribViewsRemote\"]' in 'Remote'.");
+    assert_eq!(view_container_requires_chat_sessions("agentSessions"), "Der Ansichtscontainer 'agentSessions' erfordert 'enabledApiProposals: [\"chatSessionsProvider\"]'.");
+    assert_eq!(unknown_view_container("foo"), "Der Ansichtscontainer 'foo' existiert nicht, und alle darin registrierten Ansichten werden zu 'Explorer' hinzugefügt.");
+    assert_eq!(duplicate_view_id("test.tree"), "Mehrere Ansichten mit derselben ID `test.tree` können nicht registriert werden");
+    assert_eq!(duplicate_view("test.tree"), "Eine Ansicht mit der ID `test.tree` ist bereits registriert.");
+    assert_eq!(unknown_view_type("table"), "Unbekannter Ansichtstyp `table`.");
+    assert_eq!(views_must_be_array(), "Ansichten müssen ein Array sein");
+    assert_eq!(property_must_be_string("id"), "Die Eigenschaft `id` ist erforderlich und muss vom Typ `string` sein");
+    assert_eq!(property_can_be_string("when"), "Die Eigenschaft `when` kann weggelassen werden oder muss vom Typ `string` sein");
+    assert_eq!(invalid_visibility_error(), "Die Eigenschaft `visibility` kann weggelassen werden oder muss eines von visible, hidden, collapsed sein");
+    assert_eq!(no_data_provider_message(), "Es ist kein Datenprovider registriert, der Ansichtsdaten bereitstellen kann.");
+    assert_eq!(validate_view_descriptors(&json!({})).unwrap_err(), "Ansichten müssen ein Array sein");
 }

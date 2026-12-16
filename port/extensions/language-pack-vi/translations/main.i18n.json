@@ -1674,7 +1674,17 @@
 			"view id": "ID",
 			"view name title": "Tên",
 			"views": "Chế độ xem",
-			"viewsContainers": "Vùng chứa chế độ xem"
+			"viewsContainers": "Vùng chứa chế độ xem",
+			"ViewContainerDoesnotExist": "Vùng chứa chế độ xem '{0}' không tồn tại và mọi chế độ xem đăng ký vào đó sẽ được thêm vào 'Explorer'.",
+			"ViewContainerRequiresProposedAPI": "Vùng chứa chế độ xem '{0}' yêu cầu thêm 'enabledApiProposals: [\"contribViewsRemote\"]' vào 'Remote'.",
+			"RequiresChatSessionsProposedAPI": "Vùng chứa chế độ xem '{0}' yêu cầu 'enabledApiProposals: [\"chatSessionsProvider\"]'.",
+			"duplicateView1": "Không thể đăng ký nhiều chế độ xem có cùng id `{0}`",
+			"duplicateView2": "Một chế độ xem có id `{0}` đã được đăng ký.",
+			"optenum": "thuộc tính `{0}` có thể bỏ qua hoặc phải là một trong {1}",
+			"optstring": "thuộc tính `{0}` có thể bỏ qua hoặc phải thuộc loại `string`",
+			"requirearray": "các chế độ xem phải là một mảng",
+			"requirestring": "thuộc tính `{0}` là bắt buộc và phải thuộc loại `string`",
+			"unknownViewType": "Loại chế độ xem không xác định `{0}`."
 		},
 		"vs/workbench/api/common/configurationExtensionPoint": {
 			"default": "Mặc định",
@@ -2569,6 +2579,9 @@
 		"vs/workbench/browser/parts/titlebar/windowTitle": {
 			"commandCenterLabel.search": "Tìm kiếm",
 			"devExtensionWindowTitlePrefix": "[Máy chủ phát triển tiện ích mở rộng]"
+		},
+		"vs/workbench/browser/parts/views/treeView": {
+			"no-dataprovider": "Chưa có nhà cung cấp dữ liệu nào đăng ký để cung cấp dữ liệu chế độ xem."
 		},
 		"vs/workbench/browser/window": {
 			"closeWindowButtonLabel": "&&Đóng cửa sổ",
