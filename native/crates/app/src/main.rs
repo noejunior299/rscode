@@ -249,8 +249,8 @@ fn main() -> anyhow::Result<()> {
     let screenshot_input = flag_value("--screenshot-input").unwrap_or_default();
     // Typed before the capture, as port/tools/ref-screenshot types KEYS into the reference.
     let screenshot_keys: Vec<Keystroke> = flag_value("--screenshot-keys").unwrap_or_default().split_whitespace().map(parse_keystroke).collect::<Result<_, _>>()?;
-    // Before any scan: the display language decides the manifests' messages, and the argv warnings below are its
-    // `console.warn` calls (argvHelper.ts), so the NLS resolves before they are built.
+    // Before any scan: the display language decides the manifests' messages and the `--goto` error below
+    // (argvHelper.ts), so the NLS resolves before they are built.
     let home = home_dir().unwrap_or_default();
     let locale = nls::user_locale(flag_value("--locale").as_deref(), &output::log_levels::argv_file(&home));
     perf::mark("code/willGenerateNls");
@@ -260,7 +260,14 @@ fn main() -> anyhow::Result<()> {
     perf::mark("code/didGenerateNls");
     // argvHelper.ts `parseMainProcessArgv`: an invalid `--goto` ends the start.
     let parsed = match argv::parse_and_validate(&args[1..]) {
-        Ok((parsed, _)) => parsed,
+        Ok((parsed, warnings)) => {
+            // `parseMainProcessArgv`'s reporter prints as it parses; a launch through the cli script already
+            // printed them there (in English, as upstream's cli bootstraps its NLS as `en`).
+            for warning in &warnings {
+                eprintln!("{warning}");
+            }
+            parsed
+        }
         Err(error) => anyhow::bail!(error),
     };
     let positional = &parsed.positional;
