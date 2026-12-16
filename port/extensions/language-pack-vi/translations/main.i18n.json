@@ -8072,6 +8072,15 @@
 		"vs/workbench/services/configuration/browser/configurationService": {
 			"setting description": "Chọn các cài đặt áp dụng cho mọi hồ sơ."
 		},
+		"vs/workbench/services/configurationResolver/browser/baseConfigurationResolverService": {
+			"commandVariable.noStringType": "Không thể thay biến lệnh '{0}' vì lệnh không trả về kết quả thuộc loại chuỗi.",
+			"inputVariable.command.noStringType": "Không thể thay biến đầu vào '{0}' vì lệnh '{1}' không trả về kết quả thuộc loại chuỗi.",
+			"inputVariable.defaultInputValue": "(Mặc định)",
+			"inputVariable.missingAttribute": "Biến đầu vào '{0}' thuộc loại '{1}' và phải bao gồm '{2}'.",
+			"inputVariable.noInputSection": "Biến '{0}' phải được định nghĩa trong mục '{1}' của cấu hình gỡ lỗi hoặc tác vụ.",
+			"inputVariable.undefinedVariable": "Đã gặp biến đầu vào chưa được định nghĩa '{0}'. Hãy loại bỏ hoặc định nghĩa '{0}' để tiếp tục.",
+			"inputVariable.unknownType": "Biến đầu vào '{0}' chỉ có thể thuộc loại 'promptString', 'pickString' hoặc 'command'."
+		},
 		"vs/workbench/services/configurationResolver/common/variableResolver": {
 			"canNotFindFolder": "Không thể phân giải biến {0}. Không có thư mục '{1}'.",
 			"canNotResolveColumnNumber": "Không thể phân giải biến {0}. Hãy chọn một cột trong trình soạn thảo đang hoạt động.",

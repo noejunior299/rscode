@@ -8070,6 +8070,15 @@
 		"vs/workbench/services/configuration/browser/configurationService": {
 			"setting description": "Angi innstillinger som skal gjelde for alle profiler."
 		},
+		"vs/workbench/services/configurationResolver/browser/baseConfigurationResolverService": {
+			"commandVariable.noStringType": "Kan ikke erstatte kommandovariabelen '{0}' fordi kommandoen ikke returnerte et resultat av typen string.",
+			"inputVariable.command.noStringType": "Kan ikke erstatte inndatavariabelen '{0}' fordi kommandoen '{1}' ikke returnerte et resultat av typen string.",
+			"inputVariable.defaultInputValue": "(Standard)",
+			"inputVariable.missingAttribute": "Inndatavariabelen '{0}' er av typen '{1}' og må inneholde '{2}'.",
+			"inputVariable.noInputSection": "Variabelen '{0}' må defineres i en '{1}'-seksjon av debug- eller oppgavekonfigurasjonen.",
+			"inputVariable.undefinedVariable": "Udefinert inndatavariabel '{0}' ble funnet. Fjern eller definer '{0}' for å fortsette.",
+			"inputVariable.unknownType": "Inndatavariabelen '{0}' kan bare være av typen 'promptString', 'pickString' eller 'command'."
+		},
 		"vs/workbench/services/configurationResolver/common/variableResolver": {
 			"canNotFindFolder": "Kan ikke finne verdien av variabelen {0}. Mappen «{1}» finnes ikke.",
 			"canNotResolveColumnNumber": "Kan ikke finne verdien av variabelen {0}. Velg en kolonne i den aktive editoren.",
