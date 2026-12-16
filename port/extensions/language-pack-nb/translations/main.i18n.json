@@ -1925,9 +1925,6 @@
 			"positionActivityBarTop": "Flytt aktivitetsfeltet til toppen",
 			"previousSideBarView": "Forrige visning i primært sidefelt"
 		},
-		"vs/workbench/browser/parts/activitybar/menuActivityBar": {
-			"menuActivityBar.titleWithActivity": "{0} - {1}"
-		},
 		"vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions": {
 			"closeSecondarySideBar": "Skjul sekundært sidefelt",
 			"focusAuxiliaryBar": "Fokuser i sekundært sidefelt",
@@ -5725,12 +5722,12 @@
 			"unknown configuration setting": "Ukjent konfigurasjonsinnstilling",
 			"unsupportLanguageOverrideSetting": "Denne innstillingen kan ikke brukes fordi den ikke er registrert for språkspesifikk overstyring.",
 			"unsupportedApplicationSetting": "Denne innstillingen gjelder hele programmet og kan bare angis i innstillingsfilen til standardprofilen.",
+			"unsupportedLayoutLanguageOverrideSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere språkspesifikke verdier.",
+			"unsupportedLayoutSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere den.",
 			"unsupportedMachineSetting": "Denne innstillingen kan bare brukes i brukerinnstillingene i et lokalt vindu eller i de eksterne innstillingene i et eksternt vindu.",
 			"unsupportedPolicySetting": "Denne innstillingen kan ikke brukes fordi den er angitt i systempolicyen.",
 			"unsupportedWindowSetting": "Denne innstillingen kan ikke brukes i dette arbeidsområdet. Den tas i bruk når du åpner den aktuelle arbeidsområdemappen direkte.",
-			"untrustedSetting": "Denne innstillingen kan bare brukes i et klarert arbeidsområde.",
-			"unsupportedLayoutLanguageOverrideSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere språkspesifikke verdier.",
-			"unsupportedLayoutSetting": "Denne innstillingen kan ikke brukes fordi et oppsett ikke kan definere den."
+			"untrustedSetting": "Denne innstillingen kan bare brukes i et klarert arbeidsområde."
 		},
 		"vs/workbench/contrib/preferences/browser/preferencesWidgets": {
 			"folderSettings": "Mappe",

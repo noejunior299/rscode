@@ -174,15 +174,17 @@ fn layout_settings_mark_other_keys_and_language_blocks_once() {
 
 /// preferencesRenderers.ts `unsupportedLayoutSetting`/`unsupportedLayoutLanguageOverrideSetting`.
 #[test]
-fn layout_setting_messages_follow_the_display_language_pack() {
-    use super::{layout_language_override_message, layout_setting_message};
-
+fn layout_setting_markers_follow_the_display_language_pack() {
     let _pack = crate::nls::test_pack::set(json!({
         "vs/workbench/contrib/preferences/browser/preferencesRenderers": {
             "unsupportedLayoutSetting": "Diese Einstellung kann nicht angewendet werden, weil ein Layout sie nicht definieren kann.",
             "unsupportedLayoutLanguageOverrideSetting": "Diese Einstellung kann nicht angewendet werden, weil ein Layout keine sprachspezifischen Werte definieren kann.",
         },
     }));
-    assert_eq!(layout_setting_message(), "Diese Einstellung kann nicht angewendet werden, weil ein Layout sie nicht definieren kann.");
-    assert_eq!(layout_language_override_message(), "Diese Einstellung kann nicht angewendet werden, weil ein Layout keine sprachspezifischen Werte definieren kann.");
+    let text = r#"{"workbench.statusBar.visible":false,"editor.fontSize":17,"[rust]":{"editor.tabSize":2}}"#;
+    let markers = summary(&unsupported_settings_markers(text, Target::Layout, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared));
+    assert_eq!(markers.iter().map(|marker| marker.4.as_str()).collect::<Vec<_>>(), [
+        "Diese Einstellung kann nicht angewendet werden, weil ein Layout sie nicht definieren kann.",
+        "Diese Einstellung kann nicht angewendet werden, weil ein Layout keine sprachspezifischen Werte definieren kann.",
+    ]);
 }

@@ -27,16 +27,6 @@ const PREVIEW_INDICATOR_DESCRIPTION: &str =
 const EXPERIMENTAL_INDICATOR_DESCRIPTION: &str =
     "Experimental setting: this setting controls a new feature that is actively being developed and may be unstable. It is subject to change or removal.";
 
-/// preferencesRenderers.ts `unsupportedLayoutLanguageOverrideSetting`.
-fn layout_language_override_message() -> String {
-    crate::nls::localize_key(Some("vs/workbench/contrib/preferences/browser/preferencesRenderers#unsupportedLayoutLanguageOverrideSetting"), "This setting cannot be applied because a layout cannot define language specific values.").into_owned()
-}
-
-/// preferencesRenderers.ts `unsupportedLayoutSetting`.
-fn layout_setting_message() -> String {
-    crate::nls::localize_key(Some("vs/workbench/contrib/preferences/browser/preferencesRenderers#unsupportedLayoutSetting"), "This setting cannot be applied because a layout cannot define it.").into_owned()
-}
-
 /// `ISetting` as `parse` reads it: the key, and its range from the key's quote to the value's end, 1-based with
 /// UTF-16 columns.
 pub(super) struct ParsedSetting {
@@ -180,7 +170,11 @@ pub fn unsupported_settings_markers(text: &str, target: Target, in_workspace_fil
     for setting in parse_settings(text, in_workspace_file) {
         if is_override_key(&setting.key) {
             if target == Target::Layout {
-                markers.push(hint(&setting.range, &layout_language_override_message(), true));
+                markers.push(hint(
+                    &setting.range,
+                    &crate::nls::localize_key(Some("vs/workbench/contrib/preferences/browser/preferencesRenderers#unsupportedLayoutLanguageOverrideSetting"), "This setting cannot be applied because a layout cannot define language specific values."),
+                    true,
+                ));
                 continue;
             }
             for setting in &setting.overrides {
@@ -219,7 +213,11 @@ pub fn unsupported_settings_markers(text: &str, target: Target, in_workspace_fil
             continue;
         }
         if target == Target::Layout && !registry.is_layout_overridable(&setting.key) {
-            markers.push(hint(&setting.range, &layout_setting_message(), true));
+            markers.push(hint(
+                &setting.range,
+                &crate::nls::localize_key(Some("vs/workbench/contrib/preferences/browser/preferencesRenderers#unsupportedLayoutSetting"), "This setting cannot be applied because a layout cannot define it."),
+                true,
+            ));
             continue;
         }
         let scope = property.scope;

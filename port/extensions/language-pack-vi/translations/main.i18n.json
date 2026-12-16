@@ -1927,9 +1927,6 @@
 			"positionActivityBarTop": "Chuyển thanh hoạt động lên trên cùng",
 			"previousSideBarView": "Khung nhìn thanh bên chính trước đó"
 		},
-		"vs/workbench/browser/parts/activitybar/menuActivityBar": {
-			"menuActivityBar.titleWithActivity": "{0} - {1}"
-		},
 		"vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions": {
 			"closeSecondarySideBar": "Ẩn thanh bên phụ",
 			"focusAuxiliaryBar": "Tập trung vào thanh bên phụ",
@@ -5727,12 +5724,12 @@
 			"unknown configuration setting": "Cài đặt cấu hình không xác định",
 			"unsupportLanguageOverrideSetting": "Không thể áp dụng cài đặt này vì cài đặt chưa được đăng ký để ghi đè theo ngôn ngữ.",
 			"unsupportedApplicationSetting": "Cài đặt này áp dụng cho toàn bộ ứng dụng và chỉ có thể được đặt trong tệp cài đặt của hồ sơ mặc định.",
+			"unsupportedLayoutLanguageOverrideSetting": "Cài đặt này không thể áp dụng vì bố cục không thể định nghĩa các giá trị dành riêng cho ngôn ngữ.",
+			"unsupportedLayoutSetting": "Cài đặt này không thể áp dụng vì bố cục không thể định nghĩa nó.",
 			"unsupportedMachineSetting": "Chỉ có thể áp dụng cài đặt này trong phần cài đặt người dùng của cửa sổ cục bộ hoặc phần cài đặt từ xa của cửa sổ từ xa.",
 			"unsupportedPolicySetting": "Không thể áp dụng cài đặt này vì chính sách hệ thống đã quy định giá trị của nó.",
 			"unsupportedWindowSetting": "Không thể áp dụng cài đặt này trong không gian làm việc này. Cài đặt sẽ có hiệu lực khi bạn mở trực tiếp thư mục chứa nó trong không gian làm việc.",
-			"untrustedSetting": "Chỉ có thể áp dụng cài đặt này trong không gian làm việc đáng tin cậy.",
-			"unsupportedLayoutLanguageOverrideSetting": "Cài đặt này không thể áp dụng vì bố cục không thể định nghĩa các giá trị dành riêng cho ngôn ngữ.",
-			"unsupportedLayoutSetting": "Cài đặt này không thể áp dụng vì bố cục không thể định nghĩa nó."
+			"untrustedSetting": "Chỉ có thể áp dụng cài đặt này trong không gian làm việc đáng tin cậy."
 		},
 		"vs/workbench/contrib/preferences/browser/preferencesWidgets": {
 			"folderSettings": "Thư mục",
