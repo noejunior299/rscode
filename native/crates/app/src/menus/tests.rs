@@ -464,10 +464,13 @@ fn shared_menu_titles_follow_their_own_keys_without_changing_actions() {
 fn named_layout_and_comment_glyph_titles_follow_their_own_keys() {
     let _pack = crate::nls::test_pack::set(json!({
         "vs/workbench/contrib/namedLayouts/browser/namedLayouts.contribution": {
-            "primarySideBar": "Primäre Seitenleiste", "secondarySideBar": "Sekundäre Seitenleiste", "panel": "Bereich",
-            "layoutDensity": "Layoutdichte", "newLayout": "Neues Layout...", "renameLayout": "Layout umbenennen...",
-            "customizeLayout": "Layout anpassen...", "deleteLayout": "Layout löschen...",
+            "newLayout": "Neues Layout...", "renameLayout": "Layout umbenennen...", "deleteLayout": "Layout löschen...",
         },
+        "vs/workbench/browser/actions/layoutActions": {
+            "primary sidebar": "Primäre Seitenleiste", "secondarySideBar": "Sekundäre Seitenleiste", "panel": "Bereich",
+            "customizeLayout": "Layout anpassen...",
+        },
+        "vs/workbench/contrib/modernUI/browser/modernUI.contribution": { "layoutDensity": "Layoutdichte" },
         "vs/workbench/contrib/comments/browser/commentsEditorContribution": {
             "comments.collapseAll": "Alle Kommentare einklappen", "comments.expandAll": "Alle Kommentare ausklappen",
             "comments.toggleCommenting": "Editor-Kommentierung umschalten",
