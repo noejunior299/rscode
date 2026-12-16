@@ -1216,6 +1216,13 @@
 			"unicodeHighlighting.thisDocumentHasManyInvisibleUnicodeCharacters": "Dokumentet inneholder mange usynlige Unicode-tegn",
 			"unicodeHighlighting.thisDocumentHasManyNonBasicAsciiUnicodeCharacters": "Dokumentet inneholder mange Unicode-tegn utenfor det grunnleggende ASCII-tegnsettet"
 		},
+		"vs/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators": {
+			"unusualLineTerminators.title": "Uvanlige linjeskifttegn",
+			"unusualLineTerminators.message": "Uvanlige linjeskifttegn oppdaget",
+			"unusualLineTerminators.detail": "Filen «{0}» inneholder ett eller flere uvanlige linjeskifttegn, som linjeseparator (LS) eller avsnittssseparator (PS).\n\nDet anbefales å fjerne dem fra filen. Dette kan konfigureres via `editor.unusualLineTerminators`.",
+			"unusualLineTerminators.fix": "&&Fjern uvanlige linjeskifttegn",
+			"unusualLineTerminators.ignore": "Ignorer"
+		},
 		"vs/platform/accessibilitySignal/browser/accessibilitySignalService": {
 			"accessibility.signals.chatEditModifiedFile": "Filen ble endret fra chatten",
 			"accessibility.signals.chatRequestSent": "Chatforespørselen er sendt",
@@ -4778,7 +4785,9 @@
 		"vs/workbench/contrib/imageCarousel/browser/imageCarousel.contribution": {
 			"imageCarousel.explorerContextMenu.enabled": "Avgjør om **Åpne i bildeforhåndsvisning** vises i hurtigmenyen i utforskeren.",
 			"imageCarouselConfigurationTitle": "Forhåndsvisning av bilder",
-			"openImagesInCarousel": "Åpne i bildeforhåndsvisning"
+			"openImagesInCarousel": "Åpne i bildeforhåndsvisning",
+			"folderReadError": "Kunne ikke lese innholdet i mappen.",
+			"noImagesFound": "Fant ingen bilder i denne mappen."
 		},
 		"vs/workbench/contrib/inlayHints/browser/inlayHintsAccessibilty": {
 			"read.title": "Les linje med innebygde hint",

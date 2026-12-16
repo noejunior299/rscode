@@ -1218,6 +1218,13 @@
 			"unicodeHighlighting.thisDocumentHasManyInvisibleUnicodeCharacters": "Tài liệu này chứa nhiều ký tự Unicode vô hình",
 			"unicodeHighlighting.thisDocumentHasManyNonBasicAsciiUnicodeCharacters": "Tài liệu này chứa nhiều ký tự Unicode ngoài bộ ASCII cơ bản"
 		},
+		"vs/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators": {
+			"unusualLineTerminators.title": "Ký tự xuống dòng bất thường",
+			"unusualLineTerminators.message": "Phát hiện ký tự xuống dòng bất thường",
+			"unusualLineTerminators.detail": "Tệp '{0}' chứa một hoặc nhiều ký tự xuống dòng bất thường, như Dấu phân cách dòng (LS) hoặc Dấu phân cách đoạn (PS).\n\nNên xóa chúng khỏi tệp. Có thể cấu hình qua `editor.unusualLineTerminators`.",
+			"unusualLineTerminators.fix": "&&Xóa ký tự xuống dòng bất thường",
+			"unusualLineTerminators.ignore": "Bỏ qua"
+		},
 		"vs/platform/accessibilitySignal/browser/accessibilitySignalService": {
 			"accessibility.signals.chatEditModifiedFile": "Đã sửa tệp theo đề xuất trong cuộc trò chuyện",
 			"accessibility.signals.chatRequestSent": "Đã gửi yêu cầu trò chuyện",
@@ -4780,7 +4787,9 @@
 		"vs/workbench/contrib/imageCarousel/browser/imageCarousel.contribution": {
 			"imageCarousel.explorerContextMenu.enabled": "Hiển thị tùy chọn **Mở trong trình xem trước hình ảnh** trên menu ngữ cảnh của trình khám phá.",
 			"imageCarouselConfigurationTitle": "Xem trước hình ảnh",
-			"openImagesInCarousel": "Mở trong trình xem trước hình ảnh"
+			"openImagesInCarousel": "Mở trong trình xem trước hình ảnh",
+			"folderReadError": "Không thể đọc nội dung thư mục.",
+			"noImagesFound": "Không tìm thấy hình ảnh nào trong thư mục này."
 		},
 		"vs/workbench/contrib/inlayHints/browser/inlayHintsAccessibilty": {
 			"read.title": "Đọc dòng kèm gợi ý nội tuyến",
