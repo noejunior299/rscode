@@ -497,6 +497,17 @@ impl FileDiff {
         self.modified.as_ref().or(self.original.as_ref())
     }
 
+    /// scmStructuralDiffRenderer.ts `structuralDiff.*Marker`: the letter shown for a status.
+    pub fn status_marker(status: &str) -> String {
+        let (key, english) = match status {
+            "A" => ("vs/workbench/contrib/scm/browser/scmStructuralDiffRenderer#structuralDiff.addedMarker", "A"),
+            "D" => ("vs/workbench/contrib/scm/browser/scmStructuralDiffRenderer#structuralDiff.deletedMarker", "D"),
+            "R" => ("vs/workbench/contrib/scm/browser/scmStructuralDiffRenderer#structuralDiff.renamedMarker", "R"),
+            _ => ("vs/workbench/contrib/scm/browser/scmStructuralDiffRenderer#structuralDiff.modifiedMarker", "M"),
+        };
+        crate::nls::localize_key(Some(key), english).into_owned()
+    }
+
     /// diffEditorItemTemplate.ts status flag: `R` renamed, `D` deleted, `A` added.
     pub fn status(&self) -> Option<&'static str> {
         match (&self.original, &self.modified) {
@@ -794,5 +805,18 @@ mod tests {
         assert_eq!(sticky_header_top(100., 300., 0., 32.), 100.);
         assert_eq!(sticky_header_top(100., 300., 150., 32.), 150.);
         assert_eq!(sticky_header_top(100., 300., 1000., 32.), 368.);
+    }
+
+    /// scmStructuralDiffRenderer.ts `structuralDiff.*Marker`.
+    #[test]
+    fn status_markers_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(serde_json::json!({
+            "vs/workbench/contrib/scm/browser/scmStructuralDiffRenderer": {
+                "structuralDiff.addedMarker": "H", "structuralDiff.deletedMarker": "L",
+                "structuralDiff.renamedMarker": "U", "structuralDiff.modifiedMarker": "G",
+            },
+        }));
+        let markers: Vec<String> = ["A", "D", "R", "M"].iter().map(|status| FileDiff::status_marker(status)).collect();
+        assert_eq!(markers, ["H", "L", "U", "G"]);
     }
 }

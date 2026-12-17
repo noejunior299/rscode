@@ -1192,12 +1192,12 @@ impl Workbench {
                 TreeRow::Resource { index, depth } => (index, depth),
             };
             let file = &input.files[index];
-            let (letter, color) = match file.status() {
-                Some("A") => ("A", "gitDecoration.addedResourceForeground"),
-                Some("D") => ("D", "gitDecoration.deletedResourceForeground"),
-                Some("R") => ("R", "gitDecoration.modifiedResourceForeground"),
-                _ => ("M", "gitDecoration.modifiedResourceForeground"),
-            };
+            let status = file.status().unwrap_or("M");
+            let (letter, color) = (crate::multi_diff_editor::FileDiff::status_marker(status), match status {
+                "A" => "gitDecoration.addedResourceForeground",
+                "D" => "gitDecoration.deletedResourceForeground",
+                _ => "gitDecoration.modifiedResourceForeground",
+            });
             div()
                 .id(("multi-diff-file-list-item", index))
                 // modernUI padding.css and roundedCorners.css: rows inset 4px from the list's sides, 4px corners.
@@ -1532,7 +1532,7 @@ impl Workbench {
                 _ => "gitDecoration.modifiedResourceForeground",
             };
             let flag = div().w(px(16.)).flex_none().mx(px(10.)).flex().justify_center().text_size(px(11.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).opacity(0.9);
-            flag.when_some(self.theme.color(color), |flag, color| flag.text_color(color)).child(status)
+            flag.when_some(self.theme.color(color), |flag, color| flag.text_color(color)).child(crate::multi_diff_editor::FileDiff::status_marker(status))
         });
         let resource = file.label_side().map(|side| uri_value(&side.scheme, &side.path));
         let toolbar = resource.map(|resource| self.multi_diff_toolbar(resource, context, cx)).unwrap_or_default();
