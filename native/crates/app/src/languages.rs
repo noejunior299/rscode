@@ -638,9 +638,7 @@ mod tests {
         let languages = Languages::new(&[]);
         let root = Path::new("/ext");
         let error = |grammar: Value| languages.validate_grammar(root, &grammar).unwrap_err();
-        let mut unknown = serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json" });
-        unknown.as_object_mut().unwrap().insert("language".into(), serde_json::json!("nope"));
-        assert_eq!(error(unknown), "Unbekannte Sprache in `contributes.grammars.language`. Angegebener Wert: nope");
+        assert_eq!(error(serde_json::json!({ "language": "nope", "scopeName": "s", "path": "g.tmLanguage.json" })), "Unbekannte Sprache in `contributes.grammars.language`. Angegebener Wert: nope");
         assert_eq!(error(serde_json::json!({ "path": "g.tmLanguage.json" })), "Zeichenfolge in `contributes.grammars.scopeName` erwartet. Angegebener Wert: undefined");
         assert_eq!(error(serde_json::json!({ "scopeName": "s" })), "Zeichenfolge in `contributes.grammars.path` erwartet. Angegebener Wert: undefined");
         assert_eq!(error(serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json", "injectTo": "x" })), "Ungültiger Wert in `contributes.grammars.injectTo`. Muss ein Array von Sprachbereichsnamen sein. Angegebener Wert: \"x\"");
