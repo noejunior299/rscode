@@ -432,20 +432,29 @@ fn resource_path(path: &Path) -> String {
 /// languageService.ts `isValidLanguageExtensionPoint`: why the contributed language is rejected.
 fn language_reject(language: &Value) -> Option<String> {
     if !crate::contextkey::truthy(Some(language)) {
-        return Some("Empty value for `contributes.languages`".into());
+        return Some(crate::nls::localize_args("vs/workbench/services/language/common/languageService#invalid.empty", "Empty value for `contributes.{0}`", &["languages"]));
     }
     if !language["id"].is_string() {
-        return Some("property `id` is mandatory and must be of type `string`".into());
+        return Some(crate::nls::localize_args("vs/workbench/services/language/common/languageService#require.id", "property `{0}` is mandatory and must be of type `string`", &["id"]));
     }
     let optional = |key: &str, valid: fn(&Value) -> bool| language.get(key).is_none_or(valid);
     let string_array = |value: &Value| value.as_array().is_some_and(|items| items.iter().all(Value::is_string));
-    for (key, valid, kind) in [("extensions", string_array as fn(&Value) -> bool, "string[]"), ("filenames", string_array, "string[]"), ("firstLine", Value::is_string, "string"), ("configuration", Value::is_string, "string"), ("aliases", string_array, "string[]"), ("mimetypes", string_array, "string[]")] {
+    // Upstream checks each property in its own call, its message naming the expected type.
+    let checks: [(&str, fn(&Value) -> bool, &str, &str); 6] = [
+        ("extensions", string_array, "property `{0}` can be omitted and must be of type `string[]`", "vs/workbench/services/language/common/languageService#opt.extensions"),
+        ("filenames", string_array, "property `{0}` can be omitted and must be of type `string[]`", "vs/workbench/services/language/common/languageService#opt.filenames"),
+        ("firstLine", Value::is_string, "property `{0}` can be omitted and must be of type `string`", "vs/workbench/services/language/common/languageService#opt.firstLine"),
+        ("configuration", Value::is_string, "property `{0}` can be omitted and must be of type `string`", "vs/workbench/services/language/common/languageService#opt.configuration"),
+        ("aliases", string_array, "property `{0}` can be omitted and must be of type `string[]`", "vs/workbench/services/language/common/languageService#opt.aliases"),
+        ("mimetypes", string_array, "property `{0}` can be omitted and must be of type `string[]`", "vs/workbench/services/language/common/languageService#opt.mimetypes"),
+    ];
+    for (key, valid, english, message_key) in checks {
         if !optional(key, valid) {
-            return Some(format!("property `{key}` can be omitted and must be of type `{kind}`"));
+            return Some(crate::nls::localize_args(message_key, english, &[key]));
         }
     }
     if !optional("icon", |icon| icon["light"].is_string() && icon["dark"].is_string()) {
-        return Some("property `icon` can be omitted and must be of type `object` with properties `light` and `dark` of type `string`".into());
+        return Some(crate::nls::localize_args("vs/workbench/services/language/common/languageService#opt.icon", "property `{0}` can be omitted and must be of type `object` with properties `{1}` and `{2}` of type `string`", &["icon", "light", "dark"]));
     }
     None
 }
@@ -522,6 +531,35 @@ mod tests {
         let messages = |id: &str| crate::perf::messages(id).into_iter().map(|(_, message)| message).collect::<Vec<_>>();
         assert_eq!(messages("test.languages-object"), ["Invalid `contributes.languages`. Expected an array."]);
         assert_eq!(messages("test.languages-invalid"), ["property `extensions` can be omitted and must be of type `string[]`", "property `icon` can be omitted and must be of type `object` with properties `light` and `dark` of type `string`"]);
+    }
+
+    /// languageService.ts `isValidLanguageExtensionPoint` messages.
+    #[test]
+    fn language_declaration_messages_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(serde_json::json!({
+            "vs/workbench/services/language/common/languageService": {
+                "invalid.empty": "Leerer Wert für `contributes.{0}`",
+                "require.id": "Die Eigenschaft `{0}` ist erforderlich und muss vom Typ `string` sein",
+                "opt.extensions": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string[]` sein",
+                "opt.filenames": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string[]` sein",
+                "opt.firstLine": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string` sein",
+                "opt.configuration": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string` sein",
+                "opt.aliases": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string[]` sein",
+                "opt.mimetypes": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `string[]` sein",
+                "opt.icon": "Die Eigenschaft `{0}` kann weggelassen werden und muss vom Typ `object` mit den Eigenschaften `{1}` und `{2}` vom Typ `string` sein",
+            },
+        }));
+        let reject = |language: Value| language_reject(&language).unwrap();
+        assert_eq!(reject(serde_json::json!(null)), "Leerer Wert für `contributes.languages`");
+        assert_eq!(reject(serde_json::json!({})), "Die Eigenschaft `id` ist erforderlich und muss vom Typ `string` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "extensions": "x" })), "Die Eigenschaft `extensions` kann weggelassen werden und muss vom Typ `string[]` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "filenames": 1 })), "Die Eigenschaft `filenames` kann weggelassen werden und muss vom Typ `string[]` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "firstLine": 1 })), "Die Eigenschaft `firstLine` kann weggelassen werden und muss vom Typ `string` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "configuration": 1 })), "Die Eigenschaft `configuration` kann weggelassen werden und muss vom Typ `string` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "aliases": 1 })), "Die Eigenschaft `aliases` kann weggelassen werden und muss vom Typ `string[]` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "mimetypes": 1 })), "Die Eigenschaft `mimetypes` kann weggelassen werden und muss vom Typ `string[]` sein");
+        assert_eq!(reject(serde_json::json!({ "id": "a", "icon": { "light": 1 } })), "Die Eigenschaft `icon` kann weggelassen werden und muss vom Typ `object` mit den Eigenschaften `light` und `dark` vom Typ `string` sein");
+        assert_eq!(language_reject(&serde_json::json!({ "id": "a" })), None);
     }
 
     /// textMateTokenizationFeatureImpl.ts `validateGrammarExtensionPoint`: an invalid grammar is an error message of the

@@ -8282,9 +8282,18 @@
 		"vs/workbench/services/language/common/languageService": {
 			"file extensions": "Filendelser",
 			"grammar": "Grammatikk",
+			"invalid.empty": "Tom verdi for `contributes.{0}`",
 			"language id": "ID",
 			"language name": "Navn",
 			"languages": "Programmeringsspråk",
+			"opt.aliases": "egenskapen `{0}` kan utelates og må være av typen `string[]`",
+			"opt.configuration": "egenskapen `{0}` kan utelates og må være av typen `string`",
+			"opt.extensions": "egenskapen `{0}` kan utelates og må være av typen `string[]`",
+			"opt.filenames": "egenskapen `{0}` kan utelates og må være av typen `string[]`",
+			"opt.firstLine": "egenskapen `{0}` kan utelates og må være av typen `string`",
+			"opt.icon": "egenskapen `{0}` kan utelates og må være av typen `object` med egenskapene `{1}` og `{2}` av typen `string`",
+			"opt.mimetypes": "egenskapen `{0}` kan utelates og må være av typen `string[]`",
+			"require.id": "egenskapen `{0}` er obligatorisk og må være av typen `string`",
 			"snippets": "Kodesnutter"
 		},
 		"vs/workbench/services/localization/electron-browser/localeService": {

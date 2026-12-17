@@ -8284,9 +8284,18 @@
 		"vs/workbench/services/language/common/languageService": {
 			"file extensions": "Phần mở rộng tệp",
 			"grammar": "Ngữ pháp",
+			"invalid.empty": "Giá trị rỗng cho `contributes.{0}`",
 			"language id": "ID",
 			"language name": "Tên",
 			"languages": "Ngôn ngữ lập trình",
+			"opt.aliases": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string[]`",
+			"opt.configuration": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string`",
+			"opt.extensions": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string[]`",
+			"opt.filenames": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string[]`",
+			"opt.firstLine": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string`",
+			"opt.icon": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `object` với các thuộc tính `{1}` và `{2}` thuộc loại `string`",
+			"opt.mimetypes": "thuộc tính `{0}` có thể bỏ qua và phải thuộc loại `string[]`",
+			"require.id": "thuộc tính `{0}` là bắt buộc và phải thuộc loại `string`",
 			"snippets": "Đoạn mã"
 		},
 		"vs/workbench/services/localization/electron-browser/localeService": {
