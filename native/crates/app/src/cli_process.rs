@@ -16,6 +16,11 @@ use crate::user_data_profile::UserDataProfilesService;
 
 const USE_ID: &str = "Make sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp";
 
+/// extensionManagementCLI.ts `errorInstallingExtension`.
+fn install_extension_error(id: &str, error: &anyhow::Error) -> anyhow::Error {
+    anyhow::anyhow!("{}", crate::nls::localize_args("vs/platform/extensionManagement/common/extensionManagementCLI#errorInstallingExtension", "Error while installing extension {0}: {1}", &[id, &format!("{error:#}")]))
+}
+
 /// cli.ts `shouldSpawnCliProcess`, without `--add-mcp` and `--telemetry` (AI and telemetry are removed).
 pub fn handles(args: &ParsedArgs) -> bool {
     ["install-source", "list-extensions", "install-extension", "uninstall-extension", "update-extensions", "locate-extension"].iter().any(|id| args.flag(id))
@@ -219,7 +224,7 @@ impl Installer<'_> {
         let installed: Vec<ScannedExtension> = self.system.iter().cloned().chain(self.user.scan()?).collect();
         for extension in self.stores.dependencies_and_packs(store, id, dependencies, pack, &installed, pre_release)? {
             let vsix = self.stores.download(&extension, Operation::Install, &self.downloads, self.verify_signature)?;
-            self.user.install_gallery(&vsix, &extension).map_err(|error| anyhow::anyhow!("Error while installing extension {}: {error:#}", extension.id))?;
+            self.user.install_gallery(&vsix, &extension).map_err(|error| install_extension_error(&extension.id, &error))?;
         }
         Ok(())
     }

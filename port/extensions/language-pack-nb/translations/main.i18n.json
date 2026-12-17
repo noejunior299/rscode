@@ -1359,6 +1359,7 @@
 			"preferences": "Innstillinger"
 		},
 		"vs/platform/extensionManagement/common/extensionManagementCLI": {
+			"errorInstallingExtension": "Feil ved installasjon av utvidelsen {0}: {1}",
 			"notInstalled": "Utvidelsen «{0}» er ikke installert."
 		},
 		"vs/platform/extensionManagement/common/extensionManagementUtil": {
@@ -3606,6 +3607,10 @@
 		},
 		"vs/workbench/contrib/codeEditor/electron-browser/startDebugTextMate": {
 			"startDebugTextMate": "Start logging av TextMate-syntaksgrammatikk"
+		},
+		"vs/workbench/contrib/commands/common/commands.contribution": {
+			"runCommands.invalidArgs": "'runCommands' har mottatt et argument av feil type. Kontroller argumentet som ble sendt til kommandoen.",
+			"runCommands.noCommandsToRun": "'runCommands' har ikke mottatt noen kommandoer å kjøre. Glemte du å sende kommandoer i 'runCommands'-argumentet?"
 		},
 		"vs/workbench/contrib/comments/browser/commentNode": {
 			"commentBody.showLess": "Vis mindre",

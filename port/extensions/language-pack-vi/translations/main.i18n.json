@@ -1361,6 +1361,7 @@
 			"preferences": "Tùy chọn"
 		},
 		"vs/platform/extensionManagement/common/extensionManagementCLI": {
+			"errorInstallingExtension": "Lỗi khi cài đặt tiện ích {0}: {1}",
 			"notInstalled": "Chưa cài đặt tiện ích mở rộng '{0}'."
 		},
 		"vs/platform/extensionManagement/common/extensionManagementUtil": {
@@ -3608,6 +3609,10 @@
 		},
 		"vs/workbench/contrib/codeEditor/electron-browser/startDebugTextMate": {
 			"startDebugTextMate": "Bắt đầu ghi nhật ký ngữ pháp cú pháp TextMate"
+		},
+		"vs/workbench/contrib/commands/common/commands.contribution": {
+			"runCommands.invalidArgs": "'runCommands' đã nhận một đối số có kiểu không đúng. Vui lòng xem lại đối số được truyền cho lệnh.",
+			"runCommands.noCommandsToRun": "'runCommands' chưa nhận được lệnh nào để chạy. Bạn đã quên truyền lệnh trong đối số 'runCommands' chưa?"
 		},
 		"vs/workbench/contrib/comments/browser/commentNode": {
 			"commentBody.showLess": "Thu gọn",

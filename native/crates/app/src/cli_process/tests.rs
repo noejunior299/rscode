@@ -94,3 +94,13 @@ fn the_command_line_reads_the_stores_of_the_settings_and_the_policies() {
     let stores = super::stores_of(&settings, &registry, &policy);
     assert_eq!((ids(&stores), stores.lock()), (vec!["gallery-company-example".to_owned()], Some(exthost::stores::Lock::ServiceUrl)));
 }
+
+/// extensionManagementCLI.ts `errorInstallingExtension`.
+#[test]
+fn install_error_follows_the_display_language_pack() {
+    let _pack = crate::nls::test_pack::set(serde_json::json!({
+        "vs/platform/extensionManagement/common/extensionManagementCLI": { "errorInstallingExtension": "Fehler beim Installieren der Erweiterung {0}: {1}" },
+    }));
+    let error = super::install_extension_error("pub.ext", &anyhow::anyhow!("boom"));
+    assert_eq!(format!("{error}"), "Fehler beim Installieren der Erweiterung pub.ext: boom");
+}
