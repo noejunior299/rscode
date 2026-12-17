@@ -2352,6 +2352,9 @@
 			"watermark.startDebugging": "Bắt đầu gỡ lỗi",
 			"watermark.toggleTerminal": "Bật/tắt Terminal"
 		},
+		"vs/workbench/browser/parts/editor/editorPanes": {
+			"editorOpenErrorDialog": "Không thể mở '{0}'"
+		},
 		"vs/workbench/browser/parts/editor/editorPartActions": {
 			"moveEditorToPart": "Di chuyển trình soạn thảo sang phần..."
 		},
@@ -3690,6 +3693,8 @@
 			"commentRange": "[Dòng {0}-{1}]",
 			"commentsCountReplies": "{0} phản hồi",
 			"commentsCountReply": "1 phản hồi",
+			"image": "Hình ảnh",
+			"imageWithLabel": "Hình ảnh: {0}",
 			"lastReplyFrom": "Phản hồi gần nhất từ {0}"
 		},
 		"vs/workbench/contrib/comments/browser/commentsView": {

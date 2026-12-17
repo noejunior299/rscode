@@ -2350,6 +2350,9 @@
 			"watermark.startDebugging": "Start feilsøking",
 			"watermark.toggleTerminal": "Slå av/på terminal"
 		},
+		"vs/workbench/browser/parts/editor/editorPanes": {
+			"editorOpenErrorDialog": "Kan ikke åpne «{0}»"
+		},
 		"vs/workbench/browser/parts/editor/editorPartActions": {
 			"moveEditorToPart": "Flytt editor til del..."
 		},
@@ -3688,6 +3691,8 @@
 			"commentRange": "[Ln {0}-{1}]",
 			"commentsCountReplies": "{0} svar",
 			"commentsCountReply": "1 svar",
+			"image": "Bilde",
+			"imageWithLabel": "Bilde: {0}",
 			"lastReplyFrom": "Siste svar fra {0}"
 		},
 		"vs/workbench/contrib/comments/browser/commentsView": {
