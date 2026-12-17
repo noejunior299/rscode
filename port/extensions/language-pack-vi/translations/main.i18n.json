@@ -4826,7 +4826,9 @@
 		},
 		"vs/workbench/contrib/languageDetection/browser/languageDetection.contribution": {
 			"detectlang": "Phát hiện ngôn ngữ từ nội dung",
-			"langDetection.name": "Phát hiện ngôn ngữ"
+			"langDetection.name": "Phát hiện ngôn ngữ",
+			"noDetection": "Không thể phát hiện ngôn ngữ của trình soạn thảo",
+			"status.autoDetectLanguage": "Chấp nhận ngôn ngữ đã phát hiện: {0}"
 		},
 		"vs/workbench/contrib/languageStatus/browser/languageStatus": {
 			"aria.1": "{0}, {1}",

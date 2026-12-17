@@ -4824,7 +4824,9 @@
 		},
 		"vs/workbench/contrib/languageDetection/browser/languageDetection.contribution": {
 			"detectlang": "Gjenkjenn språk fra innholdet",
-			"langDetection.name": "Språkgjenkjenning"
+			"langDetection.name": "Språkgjenkjenning",
+			"noDetection": "Kunne ikke oppdage redigeringsspråk",
+			"status.autoDetectLanguage": "Godta oppdaget språk: {0}"
 		},
 		"vs/workbench/contrib/languageStatus/browser/languageStatus": {
 			"aria.1": "{0}, {1}",
