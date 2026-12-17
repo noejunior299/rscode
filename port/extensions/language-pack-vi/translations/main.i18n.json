@@ -8356,6 +8356,15 @@
 			"suggestWidget.loading": "Đang tải...",
 			"suggestWidget.noSuggestions": "Không có gợi ý."
 		},
+		"vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl": {
+			"invalid.language": "Ngôn ngữ không xác định trong `contributes.{0}.language`. Giá trị được cung cấp: {1}",
+			"invalid.scopeName": "Mong đợi chuỗi trong `contributes.{0}.scopeName`. Giá trị được cung cấp: {1}",
+			"invalid.path.0": "Mong đợi chuỗi trong `contributes.{0}.path`. Giá trị được cung cấp: {1}",
+			"invalid.injectTo": "Giá trị không hợp lệ trong `contributes.{0}.injectTo`. Phải là một mảng tên phạm vi ngôn ngữ. Giá trị được cung cấp: {1}",
+			"invalid.embeddedLanguages": "Giá trị không hợp lệ trong `contributes.{0}.embeddedLanguages`. Phải là một ánh xạ đối tượng từ tên phạm vi tới ngôn ngữ. Giá trị được cung cấp: {1}",
+			"invalid.tokenTypes": "Giá trị không hợp lệ trong `contributes.{0}.tokenTypes`. Phải là một ánh xạ đối tượng từ tên phạm vi tới loại token. Giá trị được cung cấp: {1}",
+			"invalid.path.1": "`contributes.{0}.path` ({1}) được kỳ vọng nằm trong thư mục tiện ích ({2}). Điều này có thể khiến tiện ích không di động được."
+		},
 		"vs/workbench/services/textfile/browser/textFileService": {
 			"confirmMakeWriteable": "'{0}' được đánh dấu là chỉ đọc. Bạn vẫn muốn lưu chứ?",
 			"confirmMakeWriteableDetail": "Bạn có thể đặt đường dẫn ở chế độ chỉ đọc trong phần cài đặt.",

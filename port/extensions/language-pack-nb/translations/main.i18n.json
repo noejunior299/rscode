@@ -8354,6 +8354,15 @@
 			"suggestWidget.loading": "Laster inn...",
 			"suggestWidget.noSuggestions": "Ingen forslag."
 		},
+		"vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl": {
+			"invalid.language": "Ukjent språk i `contributes.{0}.language`. Oppgitt verdi: {1}",
+			"invalid.scopeName": "Forventet en streng i `contributes.{0}.scopeName`. Oppgitt verdi: {1}",
+			"invalid.path.0": "Forventet en streng i `contributes.{0}.path`. Oppgitt verdi: {1}",
+			"invalid.injectTo": "Ugyldig verdi i `contributes.{0}.injectTo`. Må være en matrise med språkområdenavn. Oppgitt verdi: {1}",
+			"invalid.embeddedLanguages": "Ugyldig verdi i `contributes.{0}.embeddedLanguages`. Må være en objektavbildning fra områdenavn til språk. Oppgitt verdi: {1}",
+			"invalid.tokenTypes": "Ugyldig verdi i `contributes.{0}.tokenTypes`. Må være en objektavbildning fra områdenavn til token-type. Oppgitt verdi: {1}",
+			"invalid.path.1": "`contributes.{0}.path` ({1}) forventes å være innenfor utvidelsens mappe ({2}). Dette kan gjøre utvidelsen ikke-portabel."
+		},
 		"vs/workbench/services/textfile/browser/textFileService": {
 			"confirmMakeWriteable": "«{0}» er merket som skrivebeskyttet. Vil du lagre likevel?",
 			"confirmMakeWriteableDetail": "Du kan skrivebeskytte baner i innstillingene.",

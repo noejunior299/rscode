@@ -123,26 +123,30 @@ impl Languages {
         let present = |key: &str| truthy(grammar.get(key));
         let language = &grammar["language"];
         if present("language") && !language.as_str().is_some_and(|language| self.ids.iter().any(|id| id == language)) {
-            return Err(format!("Unknown language in `contributes.grammars.language`. Provided value: {}", js_string(grammar.get("language"))));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.language", "Unknown language in `contributes.{0}.language`. Provided value: {1}", &["grammars", &js_string(grammar.get("language"))]));
         }
         if !present("scopeName") || !grammar["scopeName"].is_string() {
-            return Err(format!("Expected string in `contributes.grammars.scopeName`. Provided value: {}", js_string(grammar.get("scopeName"))));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.scopeName", "Expected string in `contributes.{0}.scopeName`. Provided value: {1}", &["grammars", &js_string(grammar.get("scopeName"))]));
         }
         let Some(path) = grammar["path"].as_str().filter(|path| !path.is_empty()) else {
-            return Err(format!("Expected string in `contributes.grammars.path`. Provided value: {}", js_string(grammar.get("path"))));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.path.0", "Expected string in `contributes.{0}.path`. Provided value: {1}", &["grammars", &js_string(grammar.get("path"))]));
         };
         if present("injectTo") && !grammar["injectTo"].as_array().is_some_and(|scopes| scopes.iter().all(Value::is_string)) {
-            return Err(format!("Invalid value in `contributes.grammars.injectTo`. Must be an array of language scope names. Provided value: {}", grammar["injectTo"]));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.injectTo", "Invalid value in `contributes.{0}.injectTo`. Must be an array of language scope names. Provided value: {1}", &["grammars", &grammar["injectTo"].to_string()]));
         }
         if present("embeddedLanguages") && !grammar["embeddedLanguages"].is_object() {
-            return Err(format!("Invalid value in `contributes.grammars.embeddedLanguages`. Must be an object map from scope name to language. Provided value: {}", grammar["embeddedLanguages"]));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.embeddedLanguages", "Invalid value in `contributes.{0}.embeddedLanguages`. Must be an object map from scope name to language. Provided value: {1}", &["grammars", &grammar["embeddedLanguages"].to_string()]));
         }
         if present("tokenTypes") && !grammar["tokenTypes"].is_object() {
-            return Err(format!("Invalid value in `contributes.grammars.tokenTypes`. Must be an object map from scope name to token type. Provided value: {}", grammar["tokenTypes"]));
+            return Err(crate::nls::localize_args("vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.tokenTypes", "Invalid value in `contributes.{0}.tokenTypes`. Must be an object map from scope name to token type. Provided value: {1}", &["grammars", &grammar["tokenTypes"].to_string()]));
         }
         let location = crate::extension_point_messages::join_path(extension_location, path);
         Ok((!location.starts_with(extension_location)).then(|| {
-            format!("Expected `contributes.grammars.path` ({}) to be included inside extension's folder ({}). This might make the extension non-portable.", crate::extension_point_messages::uri_path(&location), crate::extension_point_messages::uri_path(extension_location))
+            crate::nls::localize_args(
+                "vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl#invalid.path.1",
+                "Expected `contributes.{0}.path` ({1}) to be included inside extension's folder ({2}). This might make the extension non-portable.",
+                &["grammars", &crate::extension_point_messages::uri_path(&location), &crate::extension_point_messages::uri_path(extension_location)],
+            )
         }))
     }
 
@@ -615,5 +619,36 @@ mod tests {
         assert_eq!(language("/w/Build.KTS").as_deref(), Some("groovy"));
         assert_eq!(language("/w/data1.tsv").as_deref(), Some("csv"));
         assert_eq!(language("/w/data12.tsv"), None);
+    }
+
+    /// textMateTokenizationFeatureImpl.ts `validateGrammarExtensionPoint` messages.
+    #[test]
+    fn grammar_validation_messages_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(serde_json::json!({
+            "vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl": {
+                "invalid.language": "Unbekannte Sprache in `contributes.{0}.language`. Angegebener Wert: {1}",
+                "invalid.scopeName": "Zeichenfolge in `contributes.{0}.scopeName` erwartet. Angegebener Wert: {1}",
+                "invalid.path.0": "Zeichenfolge in `contributes.{0}.path` erwartet. Angegebener Wert: {1}",
+                "invalid.injectTo": "Ungültiger Wert in `contributes.{0}.injectTo`. Muss ein Array von Sprachbereichsnamen sein. Angegebener Wert: {1}",
+                "invalid.embeddedLanguages": "Ungültiger Wert in `contributes.{0}.embeddedLanguages`. Muss eine Objektzuordnung von Bereichsnamen zu Sprache sein. Angegebener Wert: {1}",
+                "invalid.tokenTypes": "Ungültiger Wert in `contributes.{0}.tokenTypes`. Muss eine Objektzuordnung von Bereichsnamen zu Tokentyp sein. Angegebener Wert: {1}",
+                "invalid.path.1": "`contributes.{0}.path` ({1}) sollte innerhalb des Erweiterungsordners ({2}) liegen. Dies könnte die Erweiterung nicht portabel machen.",
+            },
+        }));
+        let languages = Languages::new(&[]);
+        let root = Path::new("/ext");
+        let error = |grammar: Value| languages.validate_grammar(root, &grammar).unwrap_err();
+        let mut unknown = serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json" });
+        unknown.as_object_mut().unwrap().insert("language".into(), serde_json::json!("nope"));
+        assert_eq!(error(unknown), "Unbekannte Sprache in `contributes.grammars.language`. Angegebener Wert: nope");
+        assert_eq!(error(serde_json::json!({ "path": "g.tmLanguage.json" })), "Zeichenfolge in `contributes.grammars.scopeName` erwartet. Angegebener Wert: undefined");
+        assert_eq!(error(serde_json::json!({ "scopeName": "s" })), "Zeichenfolge in `contributes.grammars.path` erwartet. Angegebener Wert: undefined");
+        assert_eq!(error(serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json", "injectTo": "x" })), "Ungültiger Wert in `contributes.grammars.injectTo`. Muss ein Array von Sprachbereichsnamen sein. Angegebener Wert: \"x\"");
+        assert_eq!(error(serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json", "embeddedLanguages": 1 })), "Ungültiger Wert in `contributes.grammars.embeddedLanguages`. Muss eine Objektzuordnung von Bereichsnamen zu Sprache sein. Angegebener Wert: 1");
+        assert_eq!(error(serde_json::json!({ "scopeName": "s", "path": "g.tmLanguage.json", "tokenTypes": 1 })), "Ungültiger Wert in `contributes.grammars.tokenTypes`. Muss eine Objektzuordnung von Bereichsnamen zu Tokentyp sein. Angegebener Wert: 1");
+        assert_eq!(
+            languages.validate_grammar(root, &serde_json::json!({ "scopeName": "s", "path": "../g.tmLanguage.json" })).unwrap().unwrap(),
+            "`contributes.grammars.path` (/g.tmLanguage.json) sollte innerhalb des Erweiterungsordners (/ext) liegen. Dies könnte die Erweiterung nicht portabel machen."
+        );
     }
 }
