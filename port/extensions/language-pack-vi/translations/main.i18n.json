@@ -1681,6 +1681,9 @@
 			"folderStatusMessageRemoveMultipleFolders": "Tiện ích mở rộng '{0}' đã xóa {1} thư mục khỏi không gian làm việc",
 			"folderStatusMessageRemoveSingleFolder": "Tiện ích mở rộng '{0}' đã xóa 1 thư mục khỏi không gian làm việc"
 		},
+		"vs/workbench/api/browser/statusBarExtensionPoint": {
+			"invalid": "Đóng góp mục thanh trạng thái không hợp lệ."
+		},
 		"vs/workbench/api/browser/viewsExtensionPoint": {
 			"view container id": "ID",
 			"view container location": "Vị trí",
@@ -2175,6 +2178,7 @@
 			"splitLeft": "Chia sang trái",
 			"splitRight": "Chia sang phải",
 			"splitUp": "Chia lên trên",
+			"swapDiffSides": "Hoán đổi bên trái và phải",
 			"tabBar": "Thanh thẻ",
 			"textEditor": "Trình soạn thảo văn bản",
 			"titleBar": "Thanh tiêu đề",

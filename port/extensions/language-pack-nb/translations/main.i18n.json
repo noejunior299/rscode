@@ -1679,6 +1679,9 @@
 			"folderStatusMessageRemoveMultipleFolders": "Utvidelsen «{0}» fjernet {1} mapper fra arbeidsområdet",
 			"folderStatusMessageRemoveSingleFolder": "Utvidelsen «{0}» fjernet én mappe fra arbeidsområdet"
 		},
+		"vs/workbench/api/browser/statusBarExtensionPoint": {
+			"invalid": "Ugyldig bidrag til statuslinjeelement."
+		},
 		"vs/workbench/api/browser/viewsExtensionPoint": {
 			"view container id": "ID",
 			"view container location": "Plassering",
@@ -2173,6 +2176,7 @@
 			"splitLeft": "Del mot venstre",
 			"splitRight": "Del mot høyre",
 			"splitUp": "Del oppover",
+			"swapDiffSides": "Bytt venstre og høyre side",
 			"tabBar": "Fanelinje",
 			"textEditor": "Teksteditor",
 			"titleBar": "Tittellinje",

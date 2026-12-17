@@ -1083,8 +1083,10 @@ fn action_titles_use_the_command_and_state_before_adding_shortcuts() {
         "vs/workbench/contrib/files/browser/views/explorerView": {"createNewFile": "Nowy plik..."},
         "vs/workbench/browser/parts/editor/editor.contribution": {"navigate.next.label": "Następna zmiana"},
         "vs/workbench/contrib/preferences/browser/keybindingsEditor": {"editKeybindingLabel": "Zmień", "addKeybindingLabel": "Dodaj"},
-        "vs/workbench/contrib/markers/browser/messages": {"markers.panel.title.problems": "Problemy"}
+        "vs/workbench/contrib/markers/browser/messages": {"markers.panel.title.problems": "Problemy"},
+        "vs/workbench/browser/parts/editor/editor.contribution": {"swapDiffSides": "Zamień strony"}
     }));
+    assert_eq!(action_title("workbench.action.compareEditor.swapSides", "Swap Left and Right Side"), "Zamień strony");
     assert_eq!(action_title("workbench.files.action.createFileFromExplorer", "New File..."), "Nowy plik...");
     assert_eq!(action_title("workbench.action.compareEditor.nextChange", "Next Change"), "Następna zmiana");
     assert_eq!(action_title("keybindings.editor.defineKeybinding", "Change Keybinding"), "Zmień");
