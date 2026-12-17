@@ -78,7 +78,7 @@ fn do_resolve_unix_shell_env(
     let Ok(raw) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) else {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(TIMEOUT_ERROR.into());
+        return Err(crate::nls::localize_key(Some("vs/platform/shell/node/shellEnv#resolveShellEnvTimeout"), TIMEOUT_ERROR).into_owned());
     };
     let status = loop {
         match child.try_wait() {
@@ -86,7 +86,7 @@ fn do_resolve_unix_shell_env(
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(TIMEOUT_ERROR.into());
+                return Err(crate::nls::localize_key(Some("vs/platform/shell/node/shellEnv#resolveShellEnvTimeout"), TIMEOUT_ERROR).into_owned());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(err) => return Err(unable_to_resolve(&err.to_string())),
@@ -96,9 +96,7 @@ fn do_resolve_unix_shell_env(
     if status.code() != Some(0) {
         let code = status.code().map_or("null".into(), |code| code.to_string());
         let signal = status.signal().map_or("null".into(), |signal| signal.to_string());
-        return Err(unable_to_resolve(&format!(
-            "Unexpected exit code from spawned shell (code {code}, signal {signal})"
-        )));
+        return Err(unable_to_resolve(&crate::nls::localize_args("vs/platform/shell/node/shellEnv#resolveShellEnvExitError", "Unexpected exit code from spawned shell (code {0}, signal {1})", &[&code, &signal])));
     }
 
     let mut resolved = parse_marked_env(&String::from_utf8_lossy(&raw), &mark);
@@ -283,6 +281,27 @@ mod tests {
         assert_eq!(
             result,
             Some(Err("Unable to resolve your shell environment: Unexpected exit code from spawned shell (code 3, signal null)".to_string()))
+        );
+    }
+
+    /// shellEnv.ts `resolveShellEnvTimeout` and `resolveShellEnvExitError`.
+    #[test]
+    fn shell_errors_follow_the_display_language_pack() {
+        let _pack = crate::nls::test_pack::set(serde_json::json!({
+            "vs/platform/shell/node/shellEnv": {
+                "resolveShellEnvTimeout": "Die Shell-Umgebung konnte nicht in angemessener Zeit aufgelöst werden. Bitte überprüfen Sie Ihre Shell-Konfiguration und starten Sie neu.",
+                "resolveShellEnvExitError": "Unerwarteter Exitcode der gestarteten Shell (Code {0}, Signal {1})",
+            },
+        }));
+        let shell = script_shell("failpack", "exit 3");
+        assert_eq!(
+            resolve_shell_env(&env_of(&[("SHELL", &shell)]), false, Duration::from_secs(5)),
+            Some(Err("Unable to resolve your shell environment: Unerwarteter Exitcode der gestarteten Shell (Code 3, Signal null)".to_string()))
+        );
+        let slow = script_shell("slowpack", "sleep 5");
+        assert_eq!(
+            resolve_shell_env(&env_of(&[("SHELL", &slow)]), false, Duration::from_millis(50)),
+            Some(Err("Die Shell-Umgebung konnte nicht in angemessener Zeit aufgelöst werden. Bitte überprüfen Sie Ihre Shell-Konfiguration und starten Sie neu.".to_string()))
         );
     }
 }

@@ -1533,6 +1533,7 @@
 		},
 		"vs/platform/shell/node/shellEnv": {
 			"resolveShellEnvError": "Kan ikke hente skallmiljøet: {0}",
+			"resolveShellEnvExitError": "Uventet avslutningskode fra startet skall (kode {0}, signal {1})",
 			"resolveShellEnvTimeout": "Det tok for lang tid å hente skallmiljøet. Kontroller skallkonfigurasjonen og start på nytt."
 		},
 		"vs/platform/telemetry/common/telemetryService": {
@@ -1648,6 +1649,11 @@
 			"label": "Tilbakestill valget for «Filoperasjonen må forhåndsvises»",
 			"ok": "&&OK",
 			"preview": "Vis &&forhåndsvisning"
+		},
+		"vs/workbench/api/browser/mainThreadGitHub": {
+			"github.clientDisposed": "GitHub-klienten er avhendet.",
+			"github.invalidHandle": "GitHub-klienten kunne ikke opprettes.",
+			"github.sessionUnavailable": "Den valgte GitHub-økten er ikke tilgjengelig for denne utvidelsen."
 		},
 		"vs/workbench/api/browser/mainThreadMessageService": {
 			"cancel": "Avbryt",

@@ -1535,6 +1535,7 @@
 		},
 		"vs/platform/shell/node/shellEnv": {
 			"resolveShellEnvError": "Không thể xác định môi trường shell của bạn: {0}",
+			"resolveShellEnvExitError": "Mã thoát bất ngờ từ shell đã khởi chạy (mã {0}, tín hiệu {1})",
 			"resolveShellEnvTimeout": "Quá thời gian chờ xác định môi trường shell. Vui lòng kiểm tra cấu hình shell và khởi động lại."
 		},
 		"vs/platform/telemetry/common/telemetryService": {
@@ -1650,6 +1651,11 @@
 			"label": "Đặt lại lựa chọn cho 'Thao tác tệp cần xem trước'",
 			"ok": "&&OK",
 			"preview": "&&Xem trước"
+		},
+		"vs/workbench/api/browser/mainThreadGitHub": {
+			"github.clientDisposed": "Ứng dụng khách GitHub đã bị hủy.",
+			"github.invalidHandle": "Không thể tạo ứng dụng khách GitHub.",
+			"github.sessionUnavailable": "Phiên GitHub đã chọn không khả dụng cho tiện ích này."
 		},
 		"vs/workbench/api/browser/mainThreadMessageService": {
 			"cancel": "Hủy",
