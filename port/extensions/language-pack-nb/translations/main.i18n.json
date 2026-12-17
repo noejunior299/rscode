@@ -4034,6 +4034,10 @@
 		"vs/workbench/contrib/debug/browser/disassemblyView": {
 			"instructionNotAvailable": "Disassemblering er ikke tilgjengelig."
 		},
+		"vs/workbench/contrib/debug/browser/exceptionWidget": {
+			"exceptionThrown": "Unntak oppstod.",
+			"exceptionThrownWithId": "Unntak oppstod: {0}"
+		},
 		"vs/workbench/contrib/debug/browser/repl": {
 			"clearRepl": "Tøm konsollen",
 			"clearRepl.descriotion": "Fjerner alle programutdata fra feilsøkings-REPL-en",
@@ -6008,7 +6012,9 @@
 			"miGotoNextChange": "&&Neste endring",
 			"miGotoPreviousChange": "Fo&&rrige endring",
 			"multiChange": "{0} av {1} endring",
-			"multiChanges": "{0} av {1} endringer"
+			"multiChanges": "{0} av {1} endringer",
+			"show next change": "Vis neste endring",
+			"show previous change": "Vis forrige endring"
 		},
 		"vs/workbench/contrib/scm/browser/scm.contribution": {
 			"alwaysShowActions": "Avgjør om handlinger på raden alltid vises i kildekontrollvisningen.",
@@ -7594,6 +7600,7 @@
 		},
 		"vs/workbench/contrib/url/browser/url.contribution": {
 			"openUrl": "Åpne URL",
+			"urlToOpen": "URL som skal åpnes",
 			"workbench.trustedDomains.promptInTrustedWorkspace": "Be om bekreftelse av klarerte domener når du åpner lenker i klarerte arbeidsområder."
 		},
 		"vs/workbench/contrib/userDataProfile/browser/userDataProfile": {

@@ -4036,6 +4036,10 @@
 		"vs/workbench/contrib/debug/browser/disassemblyView": {
 			"instructionNotAvailable": "Không có mã hợp ngữ."
 		},
+		"vs/workbench/contrib/debug/browser/exceptionWidget": {
+			"exceptionThrown": "Đã xảy ra ngoại lệ.",
+			"exceptionThrownWithId": "Đã xảy ra ngoại lệ: {0}"
+		},
 		"vs/workbench/contrib/debug/browser/repl": {
 			"clearRepl": "Xóa bảng điều khiển",
 			"clearRepl.descriotion": "Xóa toàn bộ đầu ra chương trình khỏi REPL gỡ lỗi của bạn",
@@ -6010,7 +6014,9 @@
 			"miGotoNextChange": "Thay đổi tiế&&p theo",
 			"miGotoPreviousChange": "Thay đổi t&&rước",
 			"multiChange": "Thay đổi {0} trong số {1} thay đổi",
-			"multiChanges": "Thay đổi {0} trong số {1} thay đổi"
+			"multiChanges": "Thay đổi {0} trong số {1} thay đổi",
+			"show next change": "Hiện thay đổi tiếp theo",
+			"show previous change": "Hiện thay đổi trước đó"
 		},
 		"vs/workbench/contrib/scm/browser/scm.contribution": {
 			"alwaysShowActions": "Luôn hiện các thao tác nội dòng trong chế độ xem Quản lý mã nguồn.",
@@ -7596,6 +7602,7 @@
 		},
 		"vs/workbench/contrib/url/browser/url.contribution": {
 			"openUrl": "Mở URL",
+			"urlToOpen": "URL cần mở",
 			"workbench.trustedDomains.promptInTrustedWorkspace": "Hiện lời nhắc xác nhận tên miền tin cậy khi mở liên kết trong không gian làm việc tin cậy."
 		},
 		"vs/workbench/contrib/userDataProfile/browser/userDataProfile": {
