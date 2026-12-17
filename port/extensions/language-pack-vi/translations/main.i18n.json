@@ -1698,7 +1698,10 @@
 			"optstring": "thuộc tính `{0}` có thể bỏ qua hoặc phải thuộc loại `string`",
 			"requirearray": "các chế độ xem phải là một mảng",
 			"requirestring": "thuộc tính `{0}` là bắt buộc và phải thuộc loại `string`",
-			"unknownViewType": "Loại chế độ xem không xác định `{0}`."
+			"unknownViewType": "Loại chế độ xem không xác định `{0}`.",
+			"viewcontainer requirearray": "các vùng chứa chế độ xem phải là một mảng",
+			"requireidstring": "thuộc tính `{0}` là bắt buộc và phải thuộc loại `string` với giá trị không rỗng. Chỉ cho phép các ký tự chữ và số, '_', và '-'.",
+			"requirenonemptystring": "thuộc tính `{0}` là bắt buộc và phải thuộc loại `string` với giá trị không rỗng"
 		},
 		"vs/workbench/api/common/configurationExtensionPoint": {
 			"default": "Mặc định",

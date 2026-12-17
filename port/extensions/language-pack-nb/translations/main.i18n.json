@@ -1696,7 +1696,10 @@
 			"optstring": "egenskapen `{0}` kan utelates eller må være av typen `string`",
 			"requirearray": "visninger må være en array",
 			"requirestring": "egenskapen `{0}` er obligatorisk og må være av typen `string`",
-			"unknownViewType": "Ukjent visningstype `{0}`."
+			"unknownViewType": "Ukjent visningstype `{0}`.",
+			"viewcontainer requirearray": "visningsbeholdere må være en array",
+			"requireidstring": "egenskapen `{0}` er obligatorisk og må være av typen `string` med en verdi som ikke er tom. Bare alfanumeriske tegn, '_', og '-' er tillatt.",
+			"requirenonemptystring": "egenskapen `{0}` er obligatorisk og må være av typen `string` med en verdi som ikke er tom"
 		},
 		"vs/workbench/api/common/configurationExtensionPoint": {
 			"default": "Standard",
