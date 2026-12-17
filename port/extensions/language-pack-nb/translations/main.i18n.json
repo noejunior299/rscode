@@ -822,6 +822,10 @@
 			"postPasteWidgetTitle": "Vis innlimingsalternativer..."
 		},
 		"vs/editor/contrib/dropOrPasteInto/browser/defaultProviders": {
+			"defaultDropProvider.uriList.path": "Sett inn bane",
+			"defaultDropProvider.uriList.paths": "Sett inn baner",
+			"defaultDropProvider.uriList.relativePath": "Sett inn relativ bane",
+			"defaultDropProvider.uriList.relativePaths": "Sett inn relative baner",
 			"text.label": "Sett inn ren tekst"
 		},
 		"vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController": {
@@ -8377,6 +8381,12 @@
 			"invalid.description": "'configuration.colors.description' må være definert og kan ikke være tom",
 			"invalid.id": "'configuration.colors.id' må være definert og kan ikke være tom",
 			"invalid.id.format": "'configuration.colors.id' kan bare inneholde bokstaver, sifre og punktum og kan ikke begynne med punktum"
+		},
+		"vs/workbench/services/themes/common/colorThemeData": {
+			"error.cannotload": "Problem med å laste tmTheme-filen {0}: {1}",
+			"error.cannotparse": "Problem med å lese tmTheme-filen: {0}",
+			"error.invalidformat.tokenColors": "Problem med å lese fargetemafilen: {0}. Egenskapen «tokenColors» må være en matrise med farger eller en bane til en TextMate-temafil",
+			"error.plist.invalidformat": "Problem med å lese tmTheme-filen: {0}. «settings» er ikke en matrise."
 		},
 		"vs/workbench/services/themes/common/iconExtensionPoint": {
 			"invalid.icons.configuration": "'configuration.icons' må være et objekt med ikonnavnene som egenskaper.",

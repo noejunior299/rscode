@@ -824,6 +824,10 @@
 			"postPasteWidgetTitle": "Hiện tùy chọn dán..."
 		},
 		"vs/editor/contrib/dropOrPasteInto/browser/defaultProviders": {
+			"defaultDropProvider.uriList.path": "Chèn đường dẫn",
+			"defaultDropProvider.uriList.paths": "Chèn đường dẫn",
+			"defaultDropProvider.uriList.relativePath": "Chèn đường dẫn tương đối",
+			"defaultDropProvider.uriList.relativePaths": "Chèn đường dẫn tương đối",
 			"text.label": "Chèn văn bản thuần túy"
 		},
 		"vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController": {
@@ -8379,6 +8383,12 @@
 			"invalid.description": "Phải khai báo 'configuration.colors.description' và không được để trống",
 			"invalid.id": "Phải khai báo 'configuration.colors.id' và không được để trống",
 			"invalid.id.format": "'configuration.colors.id' chỉ được chứa chữ cái, chữ số và dấu chấm, đồng thời không được bắt đầu bằng dấu chấm"
+		},
+		"vs/workbench/services/themes/common/colorThemeData": {
+			"error.cannotload": "Lỗi khi tải tệp tmTheme {0}: {1}",
+			"error.cannotparse": "Lỗi khi phân tích tệp tmTheme: {0}",
+			"error.invalidformat.tokenColors": "Lỗi khi phân tích tệp chủ đề màu: {0}. Thuộc tính 'tokenColors' phải là một mảng màu hoặc đường dẫn tới tệp chủ đề TextMate",
+			"error.plist.invalidformat": "Lỗi khi phân tích tệp tmTheme: {0}. 'settings' không phải là mảng."
 		},
 		"vs/workbench/services/themes/common/iconExtensionPoint": {
 			"invalid.icons.configuration": "'configuration.icons' phải là một đối tượng có các thuộc tính là tên biểu tượng.",
