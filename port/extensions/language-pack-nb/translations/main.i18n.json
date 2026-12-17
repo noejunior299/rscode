@@ -6132,6 +6132,8 @@
 			"sortChangesByStatus": "Sorter endringer etter status"
 		},
 		"vs/workbench/contrib/scrollLocking/browser/scrollLocking": {
+			"mouseLockScrollingEnabled": "Låsing av rulling aktivert",
+			"mouseScrolllingLocked": "Rulling låst",
 			"synchronizeScrolling": "Synkroniser rulling mellom editorer",
 			"toggleLockedScrolling": "Slå av/på låst rulling på tvers av editorer"
 		},
@@ -7496,6 +7498,10 @@
 			"subtypes": "Undertyper av «{0}»",
 			"supertypes": "Supertyper av «{0}»",
 			"title.loading": "Laster inn..."
+		},
+		"vs/workbench/contrib/update/browser/releaseNotesEditor": {
+			"releaseNotesInputName": "Versjonsnotater: {0}",
+			"showOnUpdate": "Vis versjonsnotater etter en oppdatering"
 		},
 		"vs/workbench/contrib/update/browser/update": {
 			"DownloadingUpdate": "Laster ned oppdatering...",

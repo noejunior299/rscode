@@ -6134,6 +6134,8 @@
 			"sortChangesByStatus": "Sắp xếp các thay đổi theo trạng thái"
 		},
 		"vs/workbench/contrib/scrollLocking/browser/scrollLocking": {
+			"mouseLockScrollingEnabled": "Đã bật khóa cuộn",
+			"mouseScrolllingLocked": "Đã khóa cuộn",
 			"synchronizeScrolling": "Đồng bộ hóa cuộn giữa các trình soạn thảo",
 			"toggleLockedScrolling": "Bật/tắt khóa cuộn giữa các trình soạn thảo"
 		},
@@ -7498,6 +7500,10 @@
 			"subtypes": "Các kiểu con của '{0}'",
 			"supertypes": "Các kiểu cha của '{0}'",
 			"title.loading": "Đang tải..."
+		},
+		"vs/workbench/contrib/update/browser/releaseNotesEditor": {
+			"releaseNotesInputName": "Ghi chú phát hành: {0}",
+			"showOnUpdate": "Hiển thị ghi chú phát hành sau khi cập nhật"
 		},
 		"vs/workbench/contrib/update/browser/update": {
 			"DownloadingUpdate": "Đang tải bản cập nhật xuống...",
