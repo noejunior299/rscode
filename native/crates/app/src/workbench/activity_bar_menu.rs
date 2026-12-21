@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use gpui::{App, AppContext, Bounds, Context, Div, DragMoveEvent, InteractiveElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{App, AppContext, Bounds, Context, Div, DragMoveEvent, InteractiveElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use serde_json::{Value, json};
 use storage::Storage;
 
@@ -392,7 +392,7 @@ impl Workbench {
     }
 
     /// viewContainerModel.ts `keybindingId`: the container's open command, else its first view's that has one.
-    fn composite_keybinding_command(&self, container: &'static str) -> Option<&'static str> {
+    pub(super) fn composite_keybinding_command(&self, container: &'static str) -> Option<&'static str> {
         container_open_command(container).or_else(|| self.views_in(container).iter().find_map(|view| view_open_command(view.id)))
     }
 
@@ -461,13 +461,6 @@ impl Workbench {
         let item = item.role(gpui::Role::Button).aria_label(title).when(bar == "activity", |item| item.child(self.activity_item_focus_indicator(id, active, cx)));
         let item = self.with_composite_menu(item, bar, id, Part::SideBar, cx).on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()));
         self.with_composite_drop(item, bar, id, Part::SideBar, cx).group(super::ACTIVITY_ITEM_GROUP)
-    }
-
-    /// shortcut: the drag image draws the codicon, not a product icon theme's glyph; take `styled_icon`'s lookup when a
-    /// product icon theme's drag matters.
-    pub(super) fn codicon_svg(&self, name: &str) -> SharedString {
-        let codicon = crate::codicons::icon_ids(name).last().copied().expect("icon_ids starts with the id");
-        crate::codicons::svg_path(&self.app_root, crate::symbol_icons::svg_name(codicon)).to_string_lossy().into_owned().into()
     }
 
     /// compositeBarActions.ts `onDrop` on an item: the composite goes to the side where the insert line shows.
@@ -753,14 +746,11 @@ impl Workbench {
             self.execute_command(id, Vec::new(), window, cx);
             return;
         }
-        match self.panel.views.iter().find(|view| view.id == id) {
-            Some(view) => (view.open)(self, window, cx),
-            None => self.show_view_container(id, cx),
-        }
+        self.open_container_tab(id, window, cx);
     }
 
     /// The bar's active item (`model.activeItem`) while its part shows.
-    fn active_bar_composite(&self, part: Part) -> Option<&'static str> {
+    pub(super) fn active_bar_composite(&self, part: Part) -> Option<&'static str> {
         if part != Part::SideBar {
             return self.is_part_visible(part).then(|| self.active_container_in(part)).flatten();
         }
@@ -777,7 +767,7 @@ impl Workbench {
 
 /// storage.ts `onDidChangeValue` of `StorageScope.PROFILE` in the other windows: a window whose profile storage is the
 /// same file takes the written value and draws its bars again.
-fn follow_profile_storage_write(storage: &Arc<Mutex<Storage>>, key: &'static str, value: String, cx: &mut App) {
+pub(super) fn follow_profile_storage_write(storage: &Arc<Mutex<Storage>>, key: &'static str, value: String, cx: &mut App) {
     let Some(path) = storage.lock().unwrap().path().map(Path::to_path_buf) else { return };
     for handle in cx.windows().into_iter().filter_map(|handle| handle.downcast::<Workbench>()) {
         let _ = handle.update(cx, |workbench, _, cx| {
@@ -788,6 +778,9 @@ fn follow_profile_storage_write(storage: &Arc<Mutex<Storage>>, key: &'static str
             if other.path() == Some(path.as_path()) {
                 other.take_written(key, value.clone());
                 drop(other);
+                if key == super::menu_hide::HIDDEN_COMMANDS_KEY {
+                    workbench.load_hidden_commands();
+                }
                 cx.notify();
             }
         });
