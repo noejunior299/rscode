@@ -103,7 +103,7 @@ fn task_and_test_output_show_in_a_detached_terminal(cx: &mut TestAppContext) {
         assert_eq!(shown(workbench, InspectSubject::Output { result: "r1".into(), task: 0, test: "c\0f\0b".into() }), "\n *  The test case did not report any output.");
         let id = workbench.testing_view.results_terminal.as_ref().expect("the results terminal").0;
         let (normal_weight, bold_weight) = (gpui::FontWeight::NORMAL, gpui::FontWeight::BOLD);
-        workbench.terminal_view.metrics = Some(super::super::terminal_view::grid::CellMetrics { family: "Menlo".into(), font_size: 12., bold_weight, normal_weight, line_height: 1., letter_spacing: 0., cell_width: 7., dom_cell_width: 7.2, cell_height: 16., descent: 3.3, scale: 2. });
+        workbench.terminal_view.metrics = Some(super::super::terminal_view::grid::CellMetrics { family: "Menlo".into(), fallbacks: None, font_size: 12., bold_weight, normal_weight, line_height: 1., letter_spacing: 0., cell_width: 7., dom_cell_width: 7.2, cell_height: 16., descent: 3.3, scale: 2. });
         assert_eq!(workbench.terminal_view.pane_metrics(id).map(|metrics| metrics.cell_width), Some(7.2), "`enableGpu: false` lays out on the DOM cell");
     });
 }
@@ -200,10 +200,12 @@ fn an_opened_message_with_a_stack_trace_lists_its_frames(cx: &mut TestAppContext
 #[gpui::test]
 fn cmd_click_on_a_word_in_a_frame_opens_its_file_there(cx: &mut TestAppContext) {
     let (workbench, cx, _host) = workbench_with_tests("test-results-stack-click", TESTS, cx);
+    // The click below assumes the 12px editor font and 18px lines.
+    workbench.update(cx, |workbench, _| workbench.pin_editor_font());
     let source = std::env::temp_dir().join(format!("code-gpui-test-results-stack-click-{}", std::process::id())).join("stack.test.js");
     std::fs::create_dir_all(source.parent().unwrap()).unwrap();
     std::fs::write(&source, (1..=12).map(|line| format!("line {line}\n")).collect::<String>()).unwrap();
-    let cmd = gpui::Modifiers { platform: true, ..Default::default() };
+    let cmd = crate::keybindings::ctrl_cmd_key();
     workbench.update_in(cx, |workbench, _, cx| {
         add_results(workbench);
         let frames = json!([{ "label": "sum", "uri": { "scheme": "file", "path": source.to_string_lossy() }, "position": { "lineNumber": 7, "column": 3 } }]);
