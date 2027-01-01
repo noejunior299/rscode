@@ -398,12 +398,16 @@ impl Workbench {
     /// holds at registration or fired once) needs no key context built on every render.
     fn refresh_welcome_contexts(&mut self) {
         let Some(model) = self.welcome.model.as_ref() else { return };
+        let previous = std::mem::take(&mut self.welcome.contexts);
         self.welcome.contexts = model
             .listened("onContext")
             .into_iter()
             .filter(|expression| !model.event_spent(&format!("onContext:{expression}")))
             .map(|expression| {
-                let held = walkthroughs::when_holds(Some(&expression), &self.context_keys);
+                let held = match previous.iter().find(|(pending, _)| *pending == expression) {
+                    Some((_, held)) => *held,
+                    None => walkthroughs::when_holds(Some(&expression), &self.context_keys),
+                };
                 (expression, held)
             })
             .collect();
@@ -2230,5 +2234,32 @@ mod tests {
             workbench.welcome_page_frame(window, cx);
             assert_eq!(crate::workbench::keyboard::KEY_CONTEXT_BUILDS.with(|builds| builds.get()), 0);
         });
+    }
+
+    /// gettingStartedService.ts `_registerWalkthrough`: refreshing pending `onContext:` expressions after an
+    /// extension change keeps their held state, so a key that turned true before the next frame still fires.
+    #[gpui::test]
+    fn refreshing_contexts_after_an_extension_change_keeps_a_pending_transition(cx: &mut gpui::TestAppContext) {
+        let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
+        let theme = crate::theme::load_theme(&[exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap()], "Dark Modern").unwrap();
+        let step = json!({ "id": "git", "title": "Git", "description": "", "completionEvents": ["onContext:git.state == 'initialized'"], "media": { "image": "x.png", "altText": "x" } });
+        let manifest = json!({ "contributes": { "walkthroughs": [{ "id": "tour", "title": "Tour", "description": "", "steps": [step] }] } });
+        let (workbench, cx) = cx.add_window_view(|_, cx| {
+            let mut workbench = Workbench::new(theme, app_root, None, crate::languages::Languages::new(&[]), crate::default_settings(), crate::host_sync::HostSync::new(std::sync::mpsc::channel().0), cx);
+            workbench.extensions = vec![exthost::scan::ScannedExtension { id: "pub.ext".into(), location: "/ext".into(), description: manifest.into() }];
+            workbench.context_keys.insert("git.state".into(), json!("none"));
+            workbench
+        });
+        cx.update(|window, cx| workbench.update(cx, |workbench, cx| workbench.open_walkthrough(Some(&json!("pub.ext#tour")), window, cx)));
+        cx.run_until_parked();
+        assert!(!workbench.read_with(cx, |workbench, _| workbench.walkthroughs().is_done("pub.ext#tour#git")));
+        assert_eq!(workbench.read_with(cx, |workbench, _| workbench.welcome.contexts.clone()), vec![("git.state == 'initialized'".to_string(), false)]);
+        workbench.update_in(cx, |workbench, window, cx| {
+            workbench.context_keys.insert("git.state".into(), json!("initialized"));
+            workbench.extensions.push(exthost::scan::ScannedExtension { id: "other.ext".into(), location: "/other".into(), description: json!({}).into() });
+            workbench.welcome_page_frame(window, cx);
+        });
+        cx.run_until_parked();
+        assert!(workbench.read_with(cx, |workbench, _| workbench.walkthroughs().is_done("pub.ext#tour#git")));
     }
 }
