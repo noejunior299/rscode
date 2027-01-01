@@ -349,6 +349,17 @@ fn replace_all_reads_a_regex_match_cut_by_the_preview_from_the_file(cx: &mut Tes
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[gpui::test]
+fn replace_all_does_not_duplicate_the_suffix_of_a_cut_match(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-replace-cut-suffix", cx);
+    let line = format!("{}tail\n", "x".repeat(20_000));
+    std::fs::write(dir.join("long.txt"), &line).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "x+", "replace": "$'", "isRegex": true, "triggerSearch": true })], cx);
+    run(&workbench, "search.action.replaceAll", Vec::new(), cx);
+    assert_eq!(std::fs::read_to_string(dir.join("long.txt")).unwrap(), "tail\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Replace All replaces the matches its question counts: a running search and one about to start stop for it, and the
 /// search starts over when the answer is no, but not for a query that Find in Files only filled in.
 #[gpui::test]

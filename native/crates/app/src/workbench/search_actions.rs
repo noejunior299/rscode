@@ -1311,21 +1311,25 @@ impl Workbench {
     /// replaced; false when the file has no matches or no model.
     fn write_replace_preview(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
         let Some(pattern) = self.search.replace_pattern() else { return false };
+        let preserve_case = self.search.preserve_case;
         let Some(file_match) = self.search.result.files.iter().find(|file| file.path == path) else { return false };
-        let Some(source) = self.editors.model("file", path) else { return false };
-        let original_lines = source.document().lines.clone();
-        let (mut lines, language_id) = (original_lines.clone(), source.document().language_id.clone());
-        for found in file_match.matches.iter().rev() {
-            let range = found.range;
-            let byte = |line: &str, utf16: usize| line.char_indices().nth(char_column(line, utf16)).map_or(line.len(), |(index, _)| index);
-            let prefix = &lines[range.start_line][..byte(&lines[range.start_line], range.start_column)];
-            let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
-            let replaced = found
-                .replace_string_from_source(&pattern, self.search.preserve_case, &original_lines)
-                .unwrap_or_else(|| found.replace_string(&pattern, self.search.preserve_case));
-            lines.splice(range.start_line..=range.end_line, format!("{prefix}{replaced}{suffix}").split('\n').map(str::to_string).collect::<Vec<_>>());
-        }
-        let text = lines.join("\n");
+        let (text, language_id) = {
+            let Some(source) = self.editors.model("file", path) else { return false };
+            let document = source.document();
+            let mut lines = document.lines.clone();
+            let language_id = document.language_id.clone();
+            for found in file_match.matches.iter().rev() {
+                let range = found.range;
+                let byte = |line: &str, utf16: usize| line.char_indices().nth(char_column(line, utf16)).map_or(line.len(), |(index, _)| index);
+                let prefix = &lines[range.start_line][..byte(&lines[range.start_line], range.start_column)];
+                let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
+                let replaced = found
+                    .replace_string_from_source(&pattern, preserve_case, &document.lines)
+                    .unwrap_or_else(|| found.replace_string(&pattern, preserve_case));
+                lines.splice(range.start_line..=range.end_line, format!("{prefix}{replaced}{suffix}").split('\n').map(str::to_string).collect::<Vec<_>>());
+            }
+            (lines.join("\n"), language_id)
+        };
         let preview_path = replace_preview_path(path);
         if !self.revert_model("private", &preview_path, text.as_bytes(), cx) {
             let document = TextDocument::from_text("private", &preview_path, &text, "utf8".into(), Some(&language_id), &self.languages, &self.settings.lock().unwrap());
@@ -1403,38 +1407,89 @@ impl Workbench {
     }
 
     /// `ReplaceService.replace`: one bulk edit of the matches' replace strings, then every edited model saves.
+    /// Unopened files whose match was cut by the preview are read on the background executor, turned into models on
+    /// the main thread, and that same model supplies both the replacement text and the bulk edit.
     fn replace_search_targets(&mut self, targets: &[(usize, Option<usize>)], cx: &mut Context<Self>) {
         let Some(pattern) = self.search.replace_pattern() else { return };
-        let mut edits = Vec::new();
-        let mut paths = Vec::new();
+        let preserve_case = self.search.preserve_case;
+        let mut files = Vec::new();
+        let mut to_load: Vec<(String, PathBuf)> = Vec::new();
         for &(file, index) in targets {
-            let file_match = &self.search.result.files[file];
+            let Some(file_match) = self.search.result.files.get(file) else { continue };
             let scheme = if self.editors.model("untitled", &file_match.path).is_some() { "untitled" } else { "file" };
-            paths.push((scheme, file_match.path.clone()));
             let indexes: Vec<usize> = match index {
                 Some(index) => vec![index],
                 None => (0..file_match.matches.len()).collect(),
             };
-            let source_lines = if indexes.iter().any(|&index| file_match.matches[index].preview_was_cut()) {
-                match self.editors.model(scheme, &file_match.path) {
-                    Some(model) => Some(model.document().lines.clone()),
-                    None if scheme == "file" => std::fs::read_to_string(&file_match.path)
-                        .ok()
-                        .map(|text| text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line).to_string()).collect()),
-                    _ => None,
+            let matches: Vec<crate::search_model::Match> = indexes.into_iter().filter_map(|index| file_match.matches.get(index).cloned()).collect();
+            if scheme == "file"
+                && self.editors.model(scheme, &file_match.path).is_none()
+                && matches.iter().any(|found| found.preview_was_cut())
+                && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == &file_match.path)
+            {
+                to_load.push((scheme.to_string(), file_match.path.clone()));
+            }
+            files.push((scheme.to_string(), file_match.path.clone(), matches));
+        }
+        if to_load.is_empty() {
+            self.apply_search_replace_plan(&pattern, preserve_case, files, cx);
+            return;
+        }
+        let load = cx.background_executor().spawn(async move {
+            to_load
+                .into_iter()
+                .map(|(scheme, path)| {
+                    let read = super::text_files::read_with_stat(&path);
+                    (scheme, path, read)
+                })
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |workbench, cx| {
+            let loaded = load.await;
+            let _ = workbench.update(cx, |workbench, cx| {
+                let mut opened = false;
+                for (scheme, path, read) in loaded {
+                    let Ok((stat, bytes)) = read else { continue };
+                    if workbench.editors.model(&scheme, &path).is_some() {
+                        continue;
+                    }
+                    let document = {
+                        let settings = workbench.settings.lock().unwrap();
+                        TextDocument::from_bytes(&scheme, &path, &bytes, None, &workbench.languages, &settings)
+                    };
+                    workbench.keep_stat(&scheme, &path, stat);
+                    workbench.editors.open_model(document);
+                    opened = true;
                 }
+                if opened {
+                    workbench.editors_changed(cx);
+                }
+                workbench.apply_search_replace_plan(&pattern, preserve_case, files, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Applies a captured replace plan: the edit JSON is built from the plan's matches and the already-resolved
+    /// models, then one bulk edit runs and every edited model saves.
+    fn apply_search_replace_plan(&mut self, pattern: &crate::search_model::ReplacePattern, preserve_case: bool, files: Vec<(String, PathBuf, Vec<crate::search_model::Match>)>, cx: &mut Context<Self>) {
+        let mut edits = Vec::new();
+        let mut paths = Vec::new();
+        for (scheme, path, matches) in files {
+            paths.push((scheme.clone(), path.clone()));
+            let source_document = if matches.iter().any(|found| found.preview_was_cut()) {
+                self.editors.model(&scheme, &path).filter(|model| model.document().open_error.is_none()).map(|model| model.document())
             } else {
                 None
             };
-            for index in indexes {
-                let found = &file_match.matches[index];
+            for found in &matches {
                 let range = &found.range;
-                let text = source_lines
+                let text = source_document
                     .as_deref()
-                    .and_then(|lines| found.replace_string_from_source(&pattern, self.search.preserve_case, lines))
-                    .unwrap_or_else(|| found.replace_string(&pattern, self.search.preserve_case));
+                    .and_then(|document| found.replace_string_from_source(pattern, preserve_case, &document.lines))
+                    .unwrap_or_else(|| found.replace_string(pattern, preserve_case));
                 edits.push(json!({
-                    "resource": { "scheme": scheme, "path": file_match.path.to_string_lossy() },
+                    "resource": { "scheme": scheme, "path": path.to_string_lossy() },
                     "textEdit": {
                         "range": { "startLineNumber": range.start_line + 1, "startColumn": range.start_column + 1, "endLineNumber": range.end_line + 1, "endColumn": range.end_column + 1 },
                         "text": text,
@@ -1447,7 +1502,7 @@ impl Workbench {
             return;
         }
         for (scheme, path) in paths {
-            drop(self.save_model(scheme.to_string(), path, SaveReason::Explicit, cx));
+            drop(self.save_model(scheme, path, SaveReason::Explicit, cx));
         }
     }
 

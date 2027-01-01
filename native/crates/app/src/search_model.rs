@@ -25,6 +25,10 @@ pub struct Match {
     /// Where the match is in the file, 0-based lines and UTF-16 columns.
     pub range: SearchRange,
     preview_lines: Arc<[String]>,
+    /// UTF-16 lengths of `preview_lines`, computed once when the preview is created.
+    preview_line_lengths: Arc<[usize]>,
+    /// Whether the preview ends before the match does, computed once with the match.
+    preview_cut: bool,
     preview_range: SearchRange,
     /// `_rangeInPreviewText`: the match's bytes in its first preview line, to the line's end when it spans lines.
     inside: Range<usize>,
@@ -97,8 +101,10 @@ fn hears_every_change(folder_query: &FolderQuery, watch_excludes: &[String]) -> 
 
 impl Match {
     pub fn new(preview_lines: impl Into<Arc<[String]>>, preview_range: SearchRange, range: SearchRange) -> Self {
+        let preview_lines: Arc<[String]> = preview_lines.into();
+        let preview_line_lengths: Arc<[usize]> = preview_lines.iter().map(|line| line.encode_utf16().count()).collect();
         let line_start = SearchRange { start_line: preview_range.start_line, start_column: 0, end_line: preview_range.start_line, end_column: 0 };
-        Match { range, preview_lines: preview_lines.into(), preview_range: line_start, inside: 0..0 }.beside(preview_range, range)
+        Match { range, preview_lines, preview_line_lengths, preview_cut: false, preview_range: line_start, inside: 0..0 }.beside(preview_range, range)
     }
 
     /// Another match in the same preview lines, its bytes counted on from this one's: a minified line has thousands.
@@ -111,7 +117,9 @@ impl Match {
             true => start + take_utf16(&text[start..], preview_range.end_column - preview_range.start_column).len(),
             false => text.len(),
         };
-        Match { range, preview_lines: self.preview_lines.clone(), preview_range, inside: start..end }
+        let line_len = |line: usize| self.preview_line_lengths.get(line).copied().unwrap_or(0);
+        let preview_cut = preview_range.start_column > line_len(preview_range.start_line) || preview_range.end_column > line_len(preview_range.end_line);
+        Match { range, preview_lines: self.preview_lines.clone(), preview_line_lengths: self.preview_line_lengths.clone(), preview_cut, preview_range, inside: start..end }
     }
 
     /// `_oneLinePreviewText`.
@@ -162,37 +170,44 @@ impl Match {
     /// Whether ripgrep cut the preview before the match's end (`previewOptions.charsPerLine`): the preview is then
     /// missing the match text after the cut and cannot compute a replacement from it.
     pub fn preview_was_cut(&self) -> bool {
-        let line_len = |line: Option<&String>| line.map_or(0, |line| line.encode_utf16().count());
-        self.preview_range.start_column > line_len(self.preview_lines.get(self.preview_range.start_line))
-            || self.preview_range.end_column > line_len(self.preview_lines.get(self.preview_range.end_line))
+        self.preview_cut
     }
 
-    /// The match text read from the file's source lines, from the match's start column to the end of its last line,
-    /// so regex lookahead and captured groups see the full text without the preview's cut.
-    pub fn source_match_text(&self, lines: &[String]) -> Option<String> {
+    /// The match text read from the file's source lines, from the match's start column to the end of the match's
+    /// last line, or to the end of that line for the lookahead retry.
+    pub fn source_match_text(&self, lines: &[String], to_line_end: bool) -> Option<String> {
         let first = lines.get(self.range.start_line)?;
-        let start = take_utf16(first, self.range.start_column).len();
-        if self.range.start_line == self.range.end_line {
-            return Some(first[start..].to_string());
-        }
         let last = lines.get(self.range.end_line)?;
-        let mut text = first[start..].to_string();
-        for line in &lines[self.range.start_line + 1..self.range.end_line] {
+        let start = take_utf16(first, self.range.start_column).len();
+        let end = if to_line_end { last.len() } else { take_utf16(last, self.range.end_column).len() };
+        if self.range.start_line == self.range.end_line {
+            return first.get(start..end).map(str::to_string);
+        }
+        let mut text = first.get(start..)?.to_string();
+        for line in lines.get(self.range.start_line + 1..self.range.end_line)? {
             text.push('\n');
             text.push_str(line);
         }
         text.push('\n');
-        text.push_str(last);
+        text.push_str(last.get(..end)?);
         Some(text)
     }
 
-    /// `match.replaceString` over the source lines when the preview was cut, else `None`.
+    /// `match.replaceString` over the source lines when the preview was cut, else `None`. Mirrors `replace_string`:
+    /// first the match's own text, then the rest of its last line for a lookahead.
     pub fn replace_string_from_source(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String]) -> Option<String> {
         if !self.preview_was_cut() {
             return None;
         }
-        let text = self.source_match_text(lines)?;
-        pattern.replace_string(&text, preserve_case)
+        for to_line_end in [false, true] {
+            let text = self.source_match_text(lines, to_line_end)?;
+            for text in [&text, &text.replace("\r\n", "\n")] {
+                if let Some(replace_string) = pattern.replace_string(text, preserve_case) {
+                    return Some(replace_string);
+                }
+            }
+        }
+        None
     }
 
     /// `MatchImpl.replaceString`: the replacement, retried without `\r` and then with the surrounding preview for a
