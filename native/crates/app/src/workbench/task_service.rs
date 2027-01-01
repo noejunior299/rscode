@@ -1299,17 +1299,47 @@ fn merge_tasks(configured: Vec<Task>, provided: Vec<Task>) -> Vec<Task> {
     result
 }
 
-/// `_buildShellCommandLine` for a POSIX shell: the command line, or the command and its arguments quoted where
-/// they hold spaces.
+/// `_buildShellCommandLine` for a POSIX shell: the command line, quoting every argument that is not a plain shell word
+/// and every argument whose object names its `quoting` (`strong`, `weak` or `escape`).
 fn shell_command_line(execution: &Value) -> String {
     if let Some(command_line) = execution["commandLine"].as_str() {
         return command_line.to_owned();
     }
-    let text = |value: &Value| value.as_str().map(str::to_owned).unwrap_or_else(|| value["value"].as_str().unwrap_or_default().to_owned());
-    let quote = |value: String| if value.contains(' ') && !value.starts_with('\'') && !value.starts_with('"') { format!("'{value}'") } else { value };
-    let mut parts = vec![quote(text(&execution["command"]))];
-    parts.extend(execution["args"].as_array().into_iter().flatten().map(|arg| quote(text(arg))));
+    let value_text = |value: &Value| value.as_str().map(str::to_owned).unwrap_or_else(|| value["value"].as_str().unwrap_or_default().to_owned());
+    let quote = |value: &Value| match value {
+        Value::Object(_) => match value["quoting"].as_str().map(str::to_ascii_lowercase).as_deref() {
+            Some("weak") => format!("\"{}\"", value_text(value).replace('\\', "\\\\").replace('"', "\\\"")),
+            Some("escape") => value_text(value).chars().map(|character| if is_shell_safe(character) { character.to_string() } else { format!("\\{character}") }).collect::<Vec<_>>().concat(),
+            _ => strong_quote(&value_text(value)),
+        },
+        _ => quote_if_necessary(&value_text(value)),
+    };
+    let mut parts = vec![quote(&execution["command"])];
+    parts.extend(execution["args"].as_array().into_iter().flatten().map(|arg| quote(arg)));
     parts.join(" ")
+}
+
+/// A plain argument stays a single shell word when every character is one of safe ASCII word characters. `~`, `$`,
+/// backticks, globs and every shell operator are quoted, as are empty arguments (`''`).
+fn quote_if_necessary(value: &str) -> String {
+    if value.is_empty() {
+        return "''".to_owned();
+    }
+    if value.len() >= 2 {
+        let first = value.as_bytes()[0] as char;
+        if matches!(first, '\'' | '"') && value.ends_with(first) {
+            return value.to_owned();
+        }
+    }
+    if value.chars().all(is_shell_safe) { value.to_owned() } else { strong_quote(value) }
+}
+
+fn is_shell_safe(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '/' | ':' | '@' | ',' | '+' | '=' | '%')
+}
+
+fn strong_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 #[cfg(test)]
@@ -1317,6 +1347,23 @@ mod tests {
     use gpui::Entity;
 
     use super::*;
+
+    #[test]
+    fn shell_task_arguments_stay_one_argument_and_honor_their_quoting() {
+        let line = |execution: Value| shell_command_line(&execution);
+        assert_eq!(line(json!({ "command": "echo", "args": ["a;id"] })), "echo 'a;id'");
+        assert_eq!(line(json!({ "command": "echo", "args": ["$(id)"] })), "echo '$(id)'");
+        assert_eq!(line(json!({ "command": "echo", "args": ["a|id"] })), "echo 'a|id'");
+        assert_eq!(line(json!({ "command": "echo", "args": ["a b"] })), "echo 'a b'");
+        assert_eq!(line(json!({ "command": "echo", "args": [""] })), "echo ''");
+        assert_eq!(line(json!({ "command": "echo", "args": ["-g", "a.cpp", "a/b-c_d:e@f,g+h=i%j"] })), "echo -g a.cpp a/b-c_d:e@f,g+h=i%j");
+        assert_eq!(line(json!({ "command": "echo", "args": ["a'b"] })), "echo 'a'\\''b'");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "strong" }] })), "echo 'a b'");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "weak" }] })), "echo \"a b\"");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "escape" }] })), "echo a\\ b");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a;id", "quoting": "escape" }] })), "echo a\\;id");
+        assert_eq!(line(json!({ "commandLine": "echo 'a;id'", "options": null })), "echo 'a;id'");
+    }
 
     #[test]
     fn wait_on_exit_follows_get_wait_on_exit_value() {
