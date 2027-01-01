@@ -1035,6 +1035,8 @@ fn build_workbench(prepared: PreparedWindow, window: &mut Window, cx: &mut gpui:
     workbench.start_logs(output::log_levels::argv_file(&home), window_logs.parent().expect("a session folder").to_path_buf(), cx);
     workbench.skip_dialogs = development.as_ref().is_some_and(|development| development.tests_path.is_some());
     workbench.refresh_keyboard_mapper();
+    #[cfg(target_os = "linux")]
+    workbench.watch_keyboard_layout(cx);
     workbench.extensions_viewlet.disabled_in_env = disabled_in_env.clone();
     workbench.extensions_viewlet.disable_all_in_env = disable_all_in_env;
     workbench.extension_development = development.is_some();
@@ -1246,7 +1248,7 @@ fn screenshot_step(step: &str) -> anyhow::Result<gpui::PlatformInput> {
     Ok(match parts[0] {
         "right" => gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { button: gpui::MouseButton::Right, position: position()?, modifiers, click_count: 1, first_mouse: false }),
         "move" => gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: position()?, pressed_button: None, modifiers }),
-        "key" => gpui::PlatformInput::KeyDown(gpui::KeyDownEvent { keystroke: parse_keystroke(parts.get(1).context("no key")?)?, is_held: false, prefer_character_input: false }),
+        "key" => gpui::PlatformInput::KeyDown(gpui::KeyDownEvent { keystroke: parse_keystroke(parts.get(1).context("no key")?)?, is_held: false, prefer_character_input: false, key_code: None }),
         other => anyhow::bail!("unknown step {other}"),
     })
 }

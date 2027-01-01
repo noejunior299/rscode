@@ -126,13 +126,13 @@ pub fn install_windows(mapper: Option<WindowsKeyboardMapper>) {
 }
 
 /// The layout info and settings the installed mapper was made for.
-type LayoutSignature = (Value, bool, bool);
+type LayoutSignature = (Value, bool, bool, bool);
 static INSTALLED_FOR: Mutex<Option<LayoutSignature>> = Mutex::new(None);
 
 /// Installs the mapper of the current input source unless the installed one was made for it with the same
 /// settings; returns whether it changed.
-pub fn refresh(dispatch_key_code: bool, map_alt_gr_to_ctrl_alt: bool) -> bool {
-    let signature = (crate::keyboard_layout::current_layout_info(), dispatch_key_code, map_alt_gr_to_ctrl_alt);
+pub fn refresh(dispatch_key_code: bool, map_alt_gr_to_ctrl_alt: bool, wayland_keymap: bool) -> bool {
+    let signature = (crate::keyboard_layout::current_layout_info(), dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap);
     let mut installed_for = INSTALLED_FOR.lock().expect("the keyboard mapper lock is never poisoned");
     refresh_with(&mut installed_for, signature, crate::keyboard_layout::current_raw_mapping, |layout, mapping| match OS {
         Os::Windows => install_windows((!dispatch_key_code).then(|| WindowsKeyboardMapper::new(layout["name"] == "00000409", mapping, map_alt_gr_to_ctrl_alt))),
@@ -144,7 +144,7 @@ fn refresh_with(installed_for: &mut Option<LayoutSignature>, signature: LayoutSi
     if installed_for.as_ref() == Some(&signature) {
         return false;
     }
-    let (_, dispatch_key_code, _) = signature;
+    let (_, dispatch_key_code, _, _) = signature;
     let mapping = if dispatch_key_code { Value::Null } else { read() };
     if !dispatch_key_code && mapping.is_null() {
         // A Windows dead key deferred the read. Keep both the old mapper and its signature until the next key.

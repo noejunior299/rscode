@@ -72,7 +72,7 @@ fn workbench_with(items: Vec<Item>, cx: &mut TestAppContext) -> (Entity<Workbenc
 
 /// Presses `key` and returns the commands it ran, the chord status and the status bar message after it.
 fn press(workbench: &Entity<Workbench>, key: &str, cx: &mut VisualTestContext, calls: &Calls) -> (Vec<String>, Option<String>, Option<String>) {
-    workbench.update_in(cx, |workbench, window, cx| workbench.dispatch_key(&crate::parse_keystroke(key).unwrap(), true, window, cx));
+    workbench.update_in(cx, |workbench, window, cx| workbench.dispatch_key(&crate::parse_keystroke(key).unwrap(), None, true, window, cx));
     cx.run_until_parked();
     let ran = calls.borrow_mut().drain(..).map(|(id, _)| id).collect();
     workbench.read_with(cx, |workbench, _| (ran, workbench.chord_status(), workbench.status_message.as_ref().map(|(message, _)| message.clone())))
@@ -195,7 +195,7 @@ fn keybindings_wait_while_the_terminal_composes(cx: &mut TestAppContext) {
     workbench.update_in(cx, |workbench, window, cx| {
         workbench.terminal_view.instance_mut(id).unwrap().preedit = Some("한".into());
         window.focus(&workbench.editor_focus, cx);
-        workbench.dispatch_key(&crate::parse_keystroke("cmd-k").unwrap(), true, window, cx);
+        workbench.dispatch_key(&crate::parse_keystroke("cmd-k").unwrap(), None, true, window, cx);
     });
     cx.run_until_parked();
     assert_eq!(calls.borrow_mut().drain(..).map(|(id, _)| id).collect::<Vec<_>>(), ["myCommand"]);
@@ -220,7 +220,7 @@ fn linux_terminal_dispatches_russian_layout_text_once(cx: &mut TestAppContext) {
 
     let key_down = |cx: &mut VisualTestContext, key: &str, text: &str, modifiers: Modifiers| {
         let keystroke = Keystroke { key: key.into(), key_char: Some(text.into()), modifiers };
-        let event = KeyDownEvent { keystroke, is_held: false, prefer_character_input: false };
+        let event = KeyDownEvent { keystroke, is_held: false, prefer_character_input: false, key_code: None };
         cx.update(|window, cx| window.dispatch_event(PlatformInput::KeyDown(event), cx).propagate)
     };
     // Both XKB paths: a guessed US physical key and an untranslated keysym name.

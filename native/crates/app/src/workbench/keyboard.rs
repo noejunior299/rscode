@@ -210,9 +210,30 @@ impl Workbench {
         let setting = |key| self.settings.lock().unwrap().get_value(Some(key), &Default::default());
         let dispatch_key_code = setting("keyboard.dispatch") == Some(json!("keyCode"));
         let map_alt_gr_to_ctrl_alt = setting("keyboard.mapAltGrToCtrlAlt") == Some(json!(true));
-        if crate::keyboard_mapper::refresh(dispatch_key_code, map_alt_gr_to_ctrl_alt) {
+        // `keyboard.waylandKeymap` defaults to true on Linux (keyboardConfig.ts).
+        let wayland_keymap = setting("keyboard.waylandKeymap") != Some(json!(false));
+        #[cfg(target_os = "linux")]
+        crate::keyboard_layout::set_wayland_keymap(wayland_keymap);
+        if crate::keyboard_mapper::refresh(dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap) {
             self.rebuild_resolver();
         }
+    }
+
+    /// GPUI's `on_keyboard_layout_change` on Linux: re-read the OS keymap and its active layout.
+    #[cfg(target_os = "linux")]
+    pub fn watch_keyboard_layout(&self, cx: &mut Context<Self>) {
+        let workbench = cx.entity().downgrade();
+        cx.on_keyboard_layout_change(move |cx| {
+            let _ = workbench.update(cx, |workbench, cx| workbench.keyboard_layout_changed(cx));
+        })
+        .detach();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn keyboard_layout_changed(&mut self, cx: &mut Context<Self>) {
+        crate::keyboard_layout::invalidate_layout();
+        self.refresh_keyboard_mapper();
+        cx.notify();
     }
 
     /// Registers this window's system-wide keybindings into the app-wide union and runs pressed commands on the
@@ -255,6 +276,16 @@ impl Workbench {
 
     pub(super) fn system_wide_window_activated(&self) {
         self.keybindings.system_wide.borrow_mut().note_window_activated(self.keybindings.system_wide_owner);
+    }
+
+    /// `keyboardLayoutOfKeyPress.ts`: switches to the layout a key press shows when the current one cannot have
+    /// produced it; returns whether it switched.
+    #[cfg(target_os = "linux")]
+    fn linux_layout_of_key_press(&self, key_code: Option<u32>, keystroke: &Keystroke, window: &Window) -> bool {
+        let Some(code) = key_code.and_then(crate::keyboard_layout::dom_code) else { return false };
+        let composing = self.marked_text.is_some() || self.input_composing() || self.terminal_composing(window);
+        let key = keystroke.key_char.as_deref().unwrap_or(keystroke.key.as_str());
+        crate::keyboard_layout::validate_key_press(&crate::keyboard_layout::KeyPress { code, key, alt_graph_key: false, is_composing: composing })
     }
 
     /// keybindingService.ts `endKeybindingRepeatOnInput`: pointer down, window blur or input taken by a widget.
@@ -303,10 +334,12 @@ impl Workbench {
     }
 
     /// `_doDispatch`: runs the command bound to the key and keeps the key from the focused element.
-    pub(super) fn dispatch_key(&mut self, keystroke: &Keystroke, can_repeat: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn dispatch_key(&mut self, keystroke: &Keystroke, key_code: Option<u32>, can_repeat: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !can_repeat {
             self.cancel_keybinding_repeat();
         }
+        #[cfg(not(target_os = "linux"))]
+        let _ = key_code;
         if self.keybindings.hold_mode.is_some() {
             // A lone modifier keystroke is that modifier's key up (see below), and every key up ends hold mode.
             if !is_lone_modifier_up(keystroke) {
@@ -318,6 +351,12 @@ impl Workbench {
         // Windows has no native event to read; its layout check is one GetKeyboardLayout per key. Tests keep the
         // US key codes, as macOS tests have no native event.
         if native_event.is_some() || (keybindings::OS == keybindings::Os::Windows && cfg!(not(test))) {
+            self.refresh_keyboard_mapper();
+        }
+        // Linux: the window picks the active layout from the key press when the main process cannot tell which one of
+        // several is active (keyboardLayoutOfKeyPress.ts, nativeKeyboardLayout.ts).
+        #[cfg(target_os = "linux")]
+        if self.linux_layout_of_key_press(key_code, keystroke, window) {
             self.refresh_keyboard_mapper();
         }
         let chord = crate::keyboard_mapper::event_chord(keystroke);
