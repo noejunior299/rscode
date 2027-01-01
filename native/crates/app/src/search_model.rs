@@ -173,41 +173,14 @@ impl Match {
         self.preview_cut
     }
 
-    /// The match text read from the file's source lines, from the match's start column to the end of the match's
-    /// last line, or to the end of that line for the lookahead retry.
-    pub fn source_match_text(&self, lines: &[String], to_line_end: bool) -> Option<String> {
-        let first = lines.get(self.range.start_line)?;
-        let last = lines.get(self.range.end_line)?;
-        let start = take_utf16(first, self.range.start_column).len();
-        let end = if to_line_end { last.len() } else { take_utf16(last, self.range.end_column).len() };
-        if self.range.start_line == self.range.end_line {
-            return first.get(start..end).map(str::to_string);
-        }
-        let mut text = first.get(start..)?.to_string();
-        for line in lines.get(self.range.start_line + 1..self.range.end_line)? {
-            text.push('\n');
-            text.push_str(line);
-        }
-        text.push('\n');
-        text.push_str(last.get(..end)?);
-        Some(text)
-    }
-
-    /// `match.replaceString` over the source lines when the preview was cut, else `None`. Mirrors `replace_string`:
-    /// first the match's own text, then the rest of its last line for a lookahead.
+    /// `match.replaceString` over the source lines when the preview was cut, else `None`. The pattern is re-matched
+    /// against the full source lines at the match's start so lookbehind sees the text before it; `None` means the
+    /// match could not be found again and the caller must skip it instead of using the cut preview.
     pub fn replace_string_from_source(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String]) -> Option<String> {
         if !self.preview_was_cut() {
             return None;
         }
-        for to_line_end in [false, true] {
-            let text = self.source_match_text(lines, to_line_end)?;
-            for text in [&text, &text.replace("\r\n", "\n")] {
-                if let Some(replace_string) = pattern.replace_string(text, preserve_case) {
-                    return Some(replace_string);
-                }
-            }
-        }
-        None
+        pattern.replace_string_at_range(lines, self.range, preserve_case)
     }
 
     /// `MatchImpl.replaceString`: the replacement, retried without `\r` and then with the surrounding preview for a
@@ -470,11 +443,33 @@ impl ReplacePattern {
     /// `getReplaceString`: the replacement for the first match in `text`, `None` without one.
     pub fn replace_string(&self, text: &str, preserve_case: bool) -> Option<String> {
         let found = self.first_match(text)?;
+        self.replacement_for_match(text, &found, preserve_case)
+    }
+
+    /// The replacement for a match found at exactly `range` in the full `lines`, with the text before the match
+    /// available to lookbehind. Returns `None` when the source no longer has that exact match.
+    pub fn replace_string_at_range(&self, lines: &[String], range: SearchRange, preserve_case: bool) -> Option<String> {
+        let first = lines.get(range.start_line)?;
+        let last = lines.get(range.end_line)?;
+        let start = take_utf16(first, range.start_column).chars().count();
+        let end = take_utf16(last, range.end_column).chars().count();
+        let params = SearchParams { search_string: &self.search, is_regex: true, match_case: self.match_case, word_separators: None };
+        let found = find_next_match(lines, &params, Position::new(range.start_line, start), true)?;
+        if found.range.start != Position::new(range.start_line, start) || found.range.end != Position::new(range.end_line, end) {
+            return None;
+        }
+        let groups = found.matches.expect("captured");
+        let matched = groups.first().cloned().unwrap_or_default();
+        // Build the replacement from the match text alone, so `$'` does not see text after the match in its line.
+        self.replacement_for_match(&matched, &TextMatch { start: 0, groups }, preserve_case)
+    }
+
+    fn replacement_for_match(&self, text: &str, found: &TextMatch, preserve_case: bool) -> Option<String> {
         let replace_string = self.build_replace_string(&found.groups, preserve_case);
         if !self.has_parameters {
             return Some(replace_string);
         }
-        let replaced = replace_with_case_operations(text, &found, &replace_string);
+        let replaced = replace_with_case_operations(text, found, &replace_string);
         let matched = &found.groups[0];
         if matched == text {
             return Some(replaced);

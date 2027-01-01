@@ -635,6 +635,23 @@ fn a_cut_match_replacement_falls_back_to_the_line_for_a_lookahead() {
 }
 
 #[test]
+fn a_cut_match_replacement_rematches_on_the_full_line_for_a_lookbehind() {
+    let line = format!("start{}end", "x".repeat(20_000));
+    let found = Match::new(vec![line[..100].to_string()], one_line(0, 5, 20_005), one_line(0, 5, 20_005));
+    assert!(found.preview_was_cut());
+    let pattern = pattern("<$0>", "(?<=start)x+", true);
+    assert_eq!(found.replace_string_from_source(&pattern, false, std::slice::from_ref(&line)), Some(format!("<{}>", "x".repeat(20_000))));
+}
+
+#[test]
+fn a_cut_match_replacement_is_none_when_the_source_no_longer_matches() {
+    let found = Match::new(vec!["start".to_string()], one_line(0, 5, 20_000), one_line(0, 5, 20_000));
+    assert!(found.preview_was_cut());
+    let pattern = pattern("y", "(?<=start)x+", true);
+    assert_eq!(found.replace_string_from_source(&pattern, false, &["changed".to_string()]), None);
+}
+
+#[test]
 fn localized_search_messages_preserve_patterns_and_replacements() {
     {
         let _pack = crate::nls::test_pack::set(json!({

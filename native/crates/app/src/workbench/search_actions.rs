@@ -28,7 +28,7 @@ use crate::history::HistoryNavigator;
 use crate::input_box::InputBox;
 use crate::menus::MenuId;
 use crate::search_editor::SearchConfiguration;
-use crate::search_model::{LastSearch, MessageLink, SearchResult, after_replace_all_message, no_results_message, replace_all_confirmation_message, result_count_message, search_watches};
+use crate::search_model::{LastSearch, Match, MessageLink, ReplacePattern, SearchResult, after_replace_all_message, no_results_message, replace_all_confirmation_message, result_count_message, search_watches};
 use crate::workbench::editor_options::{FIND_SEED_SEARCH_STRING_FROM_SELECTION, WORD_SEPARATORS};
 
 #[cfg(test)]
@@ -42,6 +42,23 @@ const SLOW_SEARCH: Duration = Duration::from_secs(2);
 const FILE_CHANGE_DELAY: Duration = Duration::from_secs(1);
 /// replaceService.ts `toReplaceResource`: the file's path with the `private` scheme and its scheme in the query.
 const REPLACE_PREVIEW_QUERY: &str = r#"{"scheme":"file"}"#;
+
+/// What a search replace did, passed back to its caller once the edit is applied.
+#[derive(Clone, Copy, Default)]
+struct ReplaceOutcome {
+    applied: bool,
+    replaced: usize,
+    skipped: usize,
+}
+
+/// A replace action captured before any deferred source read, so later result changes cannot invalidate its matches.
+struct ReplacePlan {
+    pattern: ReplacePattern,
+    preserve_case: bool,
+    files: Vec<(String, PathBuf, Vec<Match>)>,
+    /// Model versions of the files already open when the plan was made.
+    open_versions: Vec<(String, PathBuf, u64)>,
+}
 
 fn replace_preview_path(path: &Path) -> PathBuf {
     PathBuf::from(format!("{}?{REPLACE_PREVIEW_QUERY}", path.display()))
@@ -1323,9 +1340,12 @@ impl Workbench {
                 let byte = |line: &str, utf16: usize| line.char_indices().nth(char_column(line, utf16)).map_or(line.len(), |(index, _)| index);
                 let prefix = &lines[range.start_line][..byte(&lines[range.start_line], range.start_column)];
                 let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
-                let replaced = found
-                    .replace_string_from_source(&pattern, preserve_case, &document.lines)
-                    .unwrap_or_else(|| found.replace_string(&pattern, preserve_case));
+                let replaced = if found.preview_was_cut() {
+                    let Some(replaced) = found.replace_string_from_source(&pattern, preserve_case, &document.lines) else { continue };
+                    replaced
+                } else {
+                    found.replace_string(&pattern, preserve_case)
+                };
                 lines.splice(range.start_line..=range.end_line, format!("{prefix}{replaced}{suffix}").split('\n').map(str::to_string).collect::<Vec<_>>());
             }
             (lines.join("\n"), language_id)
@@ -1380,7 +1400,7 @@ impl Workbench {
                 if !self.search.replace_active {
                     return;
                 }
-                self.replace_search_targets(&targets, cx);
+                self.replace_search_targets(&targets, cx, |_, _, cx| cx.notify());
                 // A file or folder replaced leaves the results; a replaced match follows its model.
                 if !matches!(key, RowKey::Match(..)) {
                     self.dismiss_search_targets(&targets, cx);
@@ -1408,12 +1428,14 @@ impl Workbench {
 
     /// `ReplaceService.replace`: one bulk edit of the matches' replace strings, then every edited model saves.
     /// Unopened files whose match was cut by the preview are read on the background executor, turned into models on
-    /// the main thread, and that same model supplies both the replacement text and the bulk edit.
-    fn replace_search_targets(&mut self, targets: &[(usize, Option<usize>)], cx: &mut Context<Self>) {
+    /// the main thread, and that same model supplies both the replacement text and the bulk edit. Calls `on_done`
+    /// once the edit finished (immediately when no deferred read was needed) so callers only report success after it.
+    fn replace_search_targets(&mut self, targets: &[(usize, Option<usize>)], cx: &mut Context<Self>, on_done: impl FnOnce(&mut Self, ReplaceOutcome, &mut Context<Self>) + 'static) {
         let Some(pattern) = self.search.replace_pattern() else { return };
         let preserve_case = self.search.preserve_case;
         let mut files = Vec::new();
         let mut to_load: Vec<(String, PathBuf)> = Vec::new();
+        let mut open_versions = Vec::new();
         for &(file, index) in targets {
             let Some(file_match) = self.search.result.files.get(file) else { continue };
             let scheme = if self.editors.model("untitled", &file_match.path).is_some() { "untitled" } else { "file" };
@@ -1421,18 +1443,18 @@ impl Workbench {
                 Some(index) => vec![index],
                 None => (0..file_match.matches.len()).collect(),
             };
-            let matches: Vec<crate::search_model::Match> = indexes.into_iter().filter_map(|index| file_match.matches.get(index).cloned()).collect();
-            if scheme == "file"
-                && self.editors.model(scheme, &file_match.path).is_none()
-                && matches.iter().any(|found| found.preview_was_cut())
-                && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == &file_match.path)
-            {
+            let matches: Vec<Match> = indexes.into_iter().filter_map(|index| file_match.matches.get(index).cloned()).collect();
+            if let Some(model) = self.editors.model(scheme, &file_match.path) {
+                open_versions.push((scheme.to_string(), file_match.path.clone(), u64::from(model.text_model().version_id)));
+            } else if scheme == "file" && matches.iter().any(|found| found.preview_was_cut()) && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == &file_match.path) {
                 to_load.push((scheme.to_string(), file_match.path.clone()));
             }
             files.push((scheme.to_string(), file_match.path.clone(), matches));
         }
+        let plan = ReplacePlan { pattern, preserve_case, files, open_versions };
         if to_load.is_empty() {
-            self.apply_search_replace_plan(&pattern, preserve_case, files, cx);
+            let outcome = self.apply_search_replace_plan(plan, Vec::new(), cx);
+            on_done(self, outcome, cx);
             return;
         }
         let load = cx.background_executor().spawn(async move {
@@ -1447,47 +1469,73 @@ impl Workbench {
         cx.spawn(async move |workbench, cx| {
             let loaded = load.await;
             let _ = workbench.update(cx, |workbench, cx| {
-                let mut opened = false;
-                for (scheme, path, read) in loaded {
-                    let Ok((stat, bytes)) = read else { continue };
-                    if workbench.editors.model(&scheme, &path).is_some() {
-                        continue;
-                    }
-                    let document = {
-                        let settings = workbench.settings.lock().unwrap();
-                        TextDocument::from_bytes(&scheme, &path, &bytes, None, &workbench.languages, &settings)
-                    };
-                    workbench.keep_stat(&scheme, &path, stat);
-                    workbench.editors.open_model(document);
-                    opened = true;
-                }
-                if opened {
-                    workbench.editors_changed(cx);
-                }
-                workbench.apply_search_replace_plan(&pattern, preserve_case, files, cx);
+                let outcome = workbench.apply_search_replace_plan(plan, loaded, cx);
+                on_done(workbench, outcome, cx);
             });
         })
         .detach();
     }
 
     /// Applies a captured replace plan: the edit JSON is built from the plan's matches and the already-resolved
-    /// models, then one bulk edit runs and every edited model saves.
-    fn apply_search_replace_plan(&mut self, pattern: &crate::search_model::ReplacePattern, preserve_case: bool, files: Vec<(String, PathBuf, Vec<crate::search_model::Match>)>, cx: &mut Context<Self>) {
+    /// models, then one bulk edit runs and every edited model saves. On the deferred path, open models whose version
+    /// changed during the read are skipped, and a cut match that cannot be re-matched is skipped and reported.
+    fn apply_search_replace_plan(&mut self, plan: ReplacePlan, loaded: Vec<(String, PathBuf, std::io::Result<(Option<super::text_files::Stat>, Vec<u8>)>)>, cx: &mut Context<Self>) -> ReplaceOutcome {
+        let mut unavailable: Vec<(String, PathBuf)> = Vec::new();
+        for (scheme, path, version) in &plan.open_versions {
+            let current = self.editors.model(scheme, path).map(|model| u64::from(model.text_model().version_id));
+            if current != Some(*version) {
+                unavailable.push((scheme.clone(), path.clone()));
+            }
+        }
+        let mut opened = false;
+        for (scheme, path, read) in loaded {
+            if self.editors.model(&scheme, &path).is_some() {
+                unavailable.push((scheme, path));
+                continue;
+            }
+            match read {
+                Ok((stat, bytes)) => {
+                    let document = {
+                        let settings = self.settings.lock().unwrap();
+                        TextDocument::from_bytes(&scheme, &path, &bytes, None, &self.languages, &settings)
+                    };
+                    self.keep_stat(&scheme, &path, stat);
+                    self.editors.open_model(document);
+                    opened = true;
+                }
+                Err(_) => unavailable.push((scheme, path)),
+            }
+        }
+        if opened {
+            self.editors_changed(cx);
+        }
         let mut edits = Vec::new();
         let mut paths = Vec::new();
-        for (scheme, path, matches) in files {
-            paths.push((scheme.clone(), path.clone()));
+        let (mut replaced, mut skipped) = (0usize, 0usize);
+        for (scheme, path, matches) in plan.files {
+            if unavailable.iter().any(|(known_scheme, known_path)| *known_scheme == scheme && *known_path == path) {
+                skipped += matches.len();
+                continue;
+            }
             let source_document = if matches.iter().any(|found| found.preview_was_cut()) {
                 self.editors.model(&scheme, &path).filter(|model| model.document().open_error.is_none()).map(|model| model.document())
             } else {
                 None
             };
+            let before = edits.len();
             for found in &matches {
                 let range = &found.range;
-                let text = source_document
-                    .as_deref()
-                    .and_then(|document| found.replace_string_from_source(pattern, preserve_case, &document.lines))
-                    .unwrap_or_else(|| found.replace_string(pattern, preserve_case));
+                let text = if found.preview_was_cut() {
+                    match source_document.as_deref().and_then(|document| found.replace_string_from_source(&plan.pattern, plan.preserve_case, &document.lines)) {
+                        Some(text) => text,
+                        None => {
+                            skipped += 1;
+                            continue;
+                        }
+                    }
+                } else {
+                    found.replace_string(&plan.pattern, plan.preserve_case)
+                };
                 edits.push(json!({
                     "resource": { "scheme": scheme, "path": path.to_string_lossy() },
                     "textEdit": {
@@ -1496,14 +1544,30 @@ impl Workbench {
                     },
                 }));
             }
+            if edits.len() > before {
+                replaced += edits.len() - before;
+                paths.push((scheme, path));
+            }
+        }
+        if edits.is_empty() {
+            if skipped > 0 {
+                self.notify_warning(format!("Search replace skipped {skipped} match(es) that could not be applied safely."));
+            }
+            return ReplaceOutcome { applied: false, replaced: 0, skipped };
         }
         if let Err(error) = self.apply_workspace_text_edits(&Value::Array(edits), &Value::Null, files::operations::new_undo_group(), None, cx) {
             eprintln!("search replace: {error}");
-            return;
+            let message = error["message"].as_str().map(str::to_owned).unwrap_or_else(|| error.to_string());
+            self.notify_error(format!("Search replace failed: {message}"));
+            return ReplaceOutcome { applied: false, replaced: 0, skipped };
         }
         for (scheme, path) in paths {
             drop(self.save_model(scheme, path, SaveReason::Explicit, cx));
         }
+        if skipped > 0 {
+            self.notify_warning(format!("Search replace skipped {skipped} match(es) that could not be applied safely."));
+        }
+        ReplaceOutcome { applied: true, replaced, skipped }
     }
 
     /// `replaceAll`: confirmed, every match is replaced, the results go and the message tells what was replaced.
@@ -1532,11 +1596,17 @@ impl Workbench {
             }
             let _ = workbench.update(cx, |workbench, cx| {
                 let targets: Vec<(usize, Option<usize>)> = (0..workbench.search.result.files.len()).map(|file| (file, None)).collect();
-                workbench.replace_search_targets(&targets, cx);
-                workbench.search.result = Default::default();
-                workbench.search.focus_and_select(None);
-                workbench.search.message = Some(vec![MessagePart::Text(after_replace_all_message(occurrences, files, &replace_value))]);
-                cx.notify();
+                workbench.replace_search_targets(&targets, cx, move |workbench, outcome, cx| {
+                    if outcome.applied {
+                        let replaced = if outcome.skipped == 0 { occurrences } else { outcome.replaced };
+                        workbench.search.message = Some(vec![MessagePart::Text(after_replace_all_message(replaced, files, &replace_value))]);
+                        if outcome.skipped == 0 {
+                            workbench.search.result = Default::default();
+                            workbench.search.focus_and_select(None);
+                        }
+                    }
+                    cx.notify();
+                });
             });
         })
         .detach();
