@@ -64,6 +64,11 @@ pub fn layout_generation() -> u64 {
     LAYOUT_GENERATION.load(Ordering::Relaxed)
 }
 
+/// Whether a keymap has already been read into the shared Linux state (so a new window can reuse it).
+pub fn has_loaded_layout() -> bool {
+    STATE.lock().expect("the Linux keyboard layout lock is never poisoned").is_some()
+}
+
 pub fn begin_layout_load() -> u64 {
     LAYOUT_LOAD_REQUEST.fetch_add(1, Ordering::Relaxed) + 1
 }

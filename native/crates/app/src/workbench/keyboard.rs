@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use files::watcher::{Change, Watcher};
 use futures::StreamExt;
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use gpui::{App, Context, Global, KeyDownEvent, Keystroke, Subscription, Task, Window};
 use serde_json::{Value, json};
 
@@ -228,7 +228,13 @@ impl Workbench {
     /// GPUI's `on_keyboard_layout_change` on Linux and the initial load: read the OS keymap off the GPUI thread.
     #[cfg(target_os = "linux")]
     pub fn watch_keyboard_layout(&mut self, cx: &mut Context<Self>) {
-        self.reload_keyboard_layout(cx);
+        // Another window may already have read the shared state (possibly with a press-selected layout); reuse it
+        // instead of replacing it with a fresh OS read.
+        if crate::keyboard_layout::has_loaded_layout() {
+            self.refresh_keyboard_mapper();
+        } else {
+            self.reload_keyboard_layout(cx);
+        }
         let workbench = cx.entity().downgrade();
         cx.on_keyboard_layout_change(move |cx| {
             let _ = workbench.update(cx, |workbench, cx| workbench.reload_keyboard_layout(cx));
@@ -238,14 +244,28 @@ impl Workbench {
 
     #[cfg(target_os = "linux")]
     fn reload_keyboard_layout(&mut self, cx: &mut Context<Self>) {
-        let wayland_keymap = self.settings.lock().unwrap().get_value(Some("keyboard.waylandKeymap"), &Default::default()) != Some(json!(false));
+        let setting = |key| self.settings.lock().unwrap().get_value(Some(key), &Default::default());
+        let dispatch_key_code = setting("keyboard.dispatch") == Some(json!("keyCode"));
+        let map_alt_gr_to_ctrl_alt = setting("keyboard.mapAltGrToCtrlAlt") == Some(json!(true));
+        let wayland_keymap = setting("keyboard.waylandKeymap") != Some(json!(false));
         crate::keyboard_layout::set_wayland_keymap(wayland_keymap);
         let request = crate::keyboard_layout::begin_layout_load();
-        let load = cx.background_executor().spawn(async move { crate::keyboard_layout::load_layout(wayland_keymap, request) });
+        let (sender, receiver) = oneshot::channel();
+        // Install the read state and refresh the shared mapper off the GPUI thread so a completed load reaches
+        // every window even if the window that started it closes before the task returns.
+        cx.background_executor()
+            .spawn(async move {
+                let installed = crate::keyboard_layout::load_layout(wayland_keymap, request).install();
+                if installed {
+                    let _ = crate::keyboard_mapper::refresh(dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap);
+                }
+                let _ = sender.send(installed);
+            })
+            .detach();
         cx.spawn(async move |workbench, cx| {
-            let loaded = load.await;
+            let installed = receiver.await.unwrap_or(false);
             let _ = workbench.update(cx, |workbench, cx| {
-                if loaded.install() {
+                if installed {
                     workbench.refresh_keyboard_mapper();
                 }
                 cx.notify();
