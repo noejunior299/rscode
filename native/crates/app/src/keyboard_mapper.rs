@@ -8,6 +8,7 @@ pub(crate) mod tests;
 pub mod windows;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use serde_json::Value;
@@ -104,13 +105,20 @@ impl KeyMapping {
 /// The mapper of the current keyboard layout; none until the workbench reads the layout, and in tests, where the
 /// US key code labels and dispatch of `FallbackKeyboardMapper` apply.
 static CURRENT: RwLock<Option<Arc<KeyboardMapper>>> = RwLock::new(None);
+/// Counts installed mapper changes, so every window knows to rebuild its own resolver on the new mapper.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 pub fn current() -> Option<Arc<KeyboardMapper>> {
     CURRENT.read().expect("the keyboard mapper lock is never poisoned").clone()
 }
 
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Relaxed)
+}
+
 pub fn install(mapper: Option<KeyboardMapper>) {
     *CURRENT.write().expect("the keyboard mapper lock is never poisoned") = mapper.map(Arc::new);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
 /// The current layout's mapper on Windows, where nativeKeyboardLayout.ts makes a `WindowsKeyboardMapper` for every
@@ -123,16 +131,21 @@ pub fn current_windows() -> Option<Arc<WindowsKeyboardMapper>> {
 
 pub fn install_windows(mapper: Option<WindowsKeyboardMapper>) {
     *CURRENT_WINDOWS.write().expect("the keyboard mapper lock is never poisoned") = mapper.map(Arc::new);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
-/// The layout info and settings the installed mapper was made for.
-type LayoutSignature = (Value, bool, bool, bool);
+/// The layout info, selected mapping and settings the installed mapper was made for.
+type LayoutSignature = (Value, bool, bool, bool, u64);
 static INSTALLED_FOR: Mutex<Option<LayoutSignature>> = Mutex::new(None);
 
 /// Installs the mapper of the current input source unless the installed one was made for it with the same
-/// settings; returns whether it changed.
+/// settings and selected keymap; returns whether it changed.
 pub fn refresh(dispatch_key_code: bool, map_alt_gr_to_ctrl_alt: bool, wayland_keymap: bool) -> bool {
-    let signature = (crate::keyboard_layout::current_layout_info(), dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap);
+    #[cfg(target_os = "linux")]
+    let layout_generation = crate::keyboard_layout::layout_generation();
+    #[cfg(not(target_os = "linux"))]
+    let layout_generation = 0;
+    let signature = (crate::keyboard_layout::current_layout_info(), dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap, layout_generation);
     let mut installed_for = INSTALLED_FOR.lock().expect("the keyboard mapper lock is never poisoned");
     refresh_with(&mut installed_for, signature, crate::keyboard_layout::current_raw_mapping, |layout, mapping| match OS {
         Os::Windows => install_windows((!dispatch_key_code).then(|| WindowsKeyboardMapper::new(layout["name"] == "00000409", mapping, map_alt_gr_to_ctrl_alt))),
@@ -144,7 +157,7 @@ fn refresh_with(installed_for: &mut Option<LayoutSignature>, signature: LayoutSi
     if installed_for.as_ref() == Some(&signature) {
         return false;
     }
-    let (_, dispatch_key_code, _, _) = signature;
+    let (_, dispatch_key_code, _, _, _) = signature;
     let mapping = if dispatch_key_code { Value::Null } else { read() };
     if !dispatch_key_code && mapping.is_null() {
         // A Windows dead key deferred the read. Keep both the old mapper and its signature until the next key.

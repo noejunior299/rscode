@@ -43,6 +43,8 @@ pub struct Keybindings {
     watcher: Option<Watcher>,
     reload: Option<Task<()>>,
     pub resolver: Resolver,
+    /// The `keyboard_mapper::generation()` this resolver was built with.
+    mapper_generation: u64,
     /// Counts the resolver's rebuilds, so the Keyboard Shortcuts editor knows its rows are stale.
     pub(super) generation: u64,
     /// Chords pressed so far in multi-chord mode, with their labels.
@@ -80,7 +82,7 @@ impl Default for Keybindings {
     fn default() -> Self {
         static NEXT_OWNER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let system_wide_owner = NEXT_OWNER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Keybindings { defaults: Vec::new(), overrides: Vec::new(), user_file: None, watcher: None, reload: None, resolver: Resolver::new(Vec::new(), Vec::new()), generation: 0, chords: Vec::new(), chord_checker: None, repeat: None, system_wide: Rc::default(), system_wide_owner, logging: false, dispatching: None, hold_mode: None, single_modifier: None, single_modifier_clear: None }
+        Keybindings { defaults: Vec::new(), overrides: Vec::new(), user_file: None, watcher: None, reload: None, resolver: Resolver::new(Vec::new(), Vec::new()), mapper_generation: 0, generation: 0, chords: Vec::new(), chord_checker: None, repeat: None, system_wide: Rc::default(), system_wide_owner, logging: false, dispatching: None, hold_mode: None, single_modifier: None, single_modifier_clear: None }
     }
 }
 
@@ -201,6 +203,7 @@ impl Workbench {
 
     fn rebuild_resolver(&mut self) {
         self.keybindings.resolver = Resolver::new(self.keybindings.defaults.clone(), self.keybindings.overrides.clone());
+        self.keybindings.mapper_generation = crate::keyboard_mapper::generation();
         self.keybindings.generation += 1;
     }
 
@@ -214,12 +217,15 @@ impl Workbench {
         let wayland_keymap = setting("keyboard.waylandKeymap") != Some(json!(false));
         #[cfg(target_os = "linux")]
         crate::keyboard_layout::set_wayland_keymap(wayland_keymap);
-        if crate::keyboard_mapper::refresh(dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap) {
+        let _ = crate::keyboard_mapper::refresh(dispatch_key_code, map_alt_gr_to_ctrl_alt, wayland_keymap);
+        // Every window compares its own resolver's mapper generation: the first window installs the shared mapper,
+        // the others still rebuild their resolver from that new mapper.
+        if self.keybindings.mapper_generation != crate::keyboard_mapper::generation() {
             self.rebuild_resolver();
         }
     }
 
-    /// GPUI's `on_keyboard_layout_change` on Linux: re-read the OS keymap and its active layout.
+    /// GPUI's `on_keyboard_layout_change` on Linux: re-read the OS keymap off the GPUI thread and apply it.
     #[cfg(target_os = "linux")]
     pub fn watch_keyboard_layout(&self, cx: &mut Context<Self>) {
         let workbench = cx.entity().downgrade();
@@ -231,9 +237,18 @@ impl Workbench {
 
     #[cfg(target_os = "linux")]
     fn keyboard_layout_changed(&mut self, cx: &mut Context<Self>) {
-        crate::keyboard_layout::invalidate_layout();
-        self.refresh_keyboard_mapper();
-        cx.notify();
+        let wayland_keymap = self.settings.lock().unwrap().get_value(Some("keyboard.waylandKeymap"), &Default::default()) != Some(json!(false));
+        crate::keyboard_layout::set_wayland_keymap(wayland_keymap);
+        let load = cx.background_executor().spawn(async move { crate::keyboard_layout::load_layout(wayland_keymap) });
+        cx.spawn(async move |workbench, cx| {
+            let loaded = load.await;
+            let _ = workbench.update(cx, |workbench, cx| {
+                loaded.install();
+                workbench.refresh_keyboard_mapper();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Registers this window's system-wide keybindings into the app-wide union and runs pressed commands on the

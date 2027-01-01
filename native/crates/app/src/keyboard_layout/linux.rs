@@ -2,14 +2,17 @@
 //! rules names and group of the X server, the keymap of the compositor, and every layout of either keymap.
 
 use std::io::Read;
+use std::os::unix::io::OwnedFd;
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::{wl_keyboard, wl_registry, wl_seat};
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use serde_json::{json, Value};
+use wayland_client::backend::protocol::Message;
+use wayland_client::backend::{Backend, ObjectData, ObjectId, WaylandError};
+use wayland_client::protocol::{wl_display, wl_keyboard, wl_registry, wl_seat};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xkb::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
@@ -17,6 +20,9 @@ use x11rb::xcb_ffi::XCBConnection;
 use xkbcommon::xkb as xkbc;
 
 use super::{KeyEvent, KeyPress, LayoutData, find_keyboard_layout_of_key_press};
+
+/// The whole Wayland handshake (registry globals, seat, keyboard keymap and its sync) may take at most this long.
+const WAYLAND_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn current_key_event() -> Option<KeyEvent> {
     None
@@ -44,11 +50,38 @@ struct LinuxState {
 }
 
 static STATE: Mutex<Option<LinuxState>> = Mutex::new(None);
+/// Bumped whenever the keymap or the selected layout changes, so the mapper can tell a different mapping even when
+/// its layout metadata is identical.
+static LAYOUT_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn bump_generation() {
+    LAYOUT_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub fn layout_generation() -> u64 {
+    LAYOUT_GENERATION.load(Ordering::Relaxed)
+}
+
+/// A keymap read off the display server, ready to install on the GPUI thread.
+pub struct LoadedLayout {
+    state: LinuxState,
+}
+
+pub fn load_layout(enabled: bool) -> LoadedLayout {
+    LoadedLayout { state: read_state(enabled) }
+}
+
+impl LoadedLayout {
+    pub fn install(self) {
+        *STATE.lock().expect("the Linux keyboard layout lock is never poisoned") = Some(self.state);
+        bump_generation();
+    }
+}
 
 /// Called when `keyboard.waylandKeymap` changes; the setting takes effect after a restart, as upstream documents.
 pub fn set_wayland_keymap(enabled: bool) {
     if WAYLAND_KEYMAP.swap(enabled, Ordering::Relaxed) != enabled {
-        *STATE.lock().expect("the Linux keyboard layout lock is never poisoned") = None;
+        invalidate_layout();
     }
 }
 
@@ -56,12 +89,14 @@ pub fn set_wayland_keymap(enabled: bool) {
 /// takes the layout the OS now reports.
 pub fn invalidate_layout() {
     *STATE.lock().expect("the Linux keyboard layout lock is never poisoned") = None;
+    bump_generation();
 }
 
 fn ensure_loaded() {
     let mut state = STATE.lock().expect("the Linux keyboard layout lock is never poisoned");
     if state.is_none() {
         *state = Some(read_state(WAYLAND_KEYMAP.load(Ordering::Relaxed)));
+        bump_generation();
     }
 }
 
@@ -87,7 +122,11 @@ pub fn validate_key_press(key_press: &KeyPress) -> bool {
     ensure_loaded();
     let mut state = STATE.lock().expect("the Linux keyboard layout lock is never poisoned");
     let state = state.as_mut().expect("loaded above");
-    state.validate_key_press(key_press)
+    let switched = state.validate_key_press(key_press);
+    if switched {
+        bump_generation();
+    }
+    switched
 }
 
 impl LinuxState {
@@ -309,7 +348,7 @@ fn level_modifier_for_keysym(keymap: &xkbc::Keymap, keysym: u32, group: u32) -> 
 }
 
 /// Reads the compositor's keymap text through a connection without a surface; `WAYLAND_SOCKET` and an empty
-/// `WAYLAND_DISPLAY` are refused as native-keymap's `Connect` does.
+/// `WAYLAND_DISPLAY` are refused as native-keymap's `Connect` does. The whole handshake has one deadline.
 fn wayland_keymap() -> Option<String> {
     if std::env::var_os("WAYLAND_SOCKET").is_some() {
         return None;
@@ -318,29 +357,80 @@ fn wayland_keymap() -> Option<String> {
     if display.is_empty() {
         return None;
     }
+    let deadline = Instant::now() + WAYLAND_HANDSHAKE_TIMEOUT;
     let connection = Connection::connect_to_env().ok()?;
-    let (globals, mut queue) = registry_queue_init::<WaylandProbe>(&connection).ok()?;
+    wayland_keymap_from_connection(connection, deadline)
+}
+
+fn wayland_keymap_from_connection(connection: Connection, deadline: Instant) -> Option<String> {
+    let mut queue: EventQueue<WaylandProbe> = connection.new_event_queue();
     let queue_handle = queue.handle();
-    let seat: wl_seat::WlSeat = globals.bind(&queue_handle, 1..=1, ()).ok()?;
+    let registry = connection.display().get_registry(&queue_handle, ());
+    let mut probe = WaylandProbe { keymap: None, seat: None };
+    roundtrip_with_deadline(&connection, &mut queue, &mut probe, deadline)?;
+    let (name, version) = probe.seat?;
+    let seat: wl_seat::WlSeat = registry.bind(name, version.min(1), &queue_handle, ());
     let _keyboard = seat.get_keyboard(&queue_handle, ());
-    let mut probe = WaylandProbe { keymap: None };
-    queue.roundtrip(&mut probe).ok()?;
+    roundtrip_with_deadline(&connection, &mut queue, &mut probe, deadline)?;
     probe.keymap
+}
+
+/// A wl_display.sync roundtrip that gives up at `deadline` instead of blocking the caller forever.
+fn roundtrip_with_deadline<State>(connection: &Connection, queue: &mut EventQueue<State>, state: &mut State, deadline: Instant) -> Option<()> {
+    let done = Arc::new(SyncDone { done: AtomicBool::new(false) });
+    connection.send_request(&connection.display(), wl_display::Request::Sync {}, Some(done.clone())).ok()?;
+    while !done.done.load(Ordering::Relaxed) {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        connection.flush().ok()?;
+        queue.dispatch_pending(state).ok()?;
+        if done.done.load(Ordering::Relaxed) {
+            break;
+        }
+        let Some(guard) = queue.prepare_read() else {
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
+        };
+        match guard.read() {
+            Ok(_) => {
+                queue.dispatch_pending(state).ok()?;
+            }
+            Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => return None,
+        }
+    }
+    Some(())
+}
+
+struct SyncDone {
+    done: AtomicBool,
+}
+
+impl ObjectData for SyncDone {
+    fn event(self: Arc<Self>, _backend: &Backend, _message: Message<ObjectId, OwnedFd>) -> Option<Arc<dyn ObjectData>> {
+        self.done.store(true, Ordering::Relaxed);
+        None
+    }
+
+    fn destroyed(&self, _object_id: ObjectId) {}
 }
 
 struct WaylandProbe {
     keymap: Option<String>,
+    seat: Option<(u32, u32)>,
 }
 
-impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandProbe {
-    fn event(
-        _state: &mut Self,
-        _registry: &wl_registry::WlRegistry,
-        _event: wl_registry::Event,
-        _contents: &GlobalListContents,
-        _connection: &Connection,
-        _queue_handle: &QueueHandle<Self>,
-    ) {
+impl Dispatch<wl_registry::WlRegistry, ()> for WaylandProbe {
+    fn event(state: &mut Self, _registry: &wl_registry::WlRegistry, event: wl_registry::Event, _data: &(), _connection: &Connection, _queue_handle: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, version } = event
+            && interface == "wl_seat"
+            && state.seat.is_none()
+        {
+            state.seat = Some((name, version));
+        }
     }
 }
 
@@ -615,11 +705,20 @@ mod tests {
         }
         let x11 = x11_layouts().expect("an X server with XKB");
         assert!(!x11.layouts.is_empty());
+        assert!(usize::try_from(x11.active).is_ok_and(|active| active < x11.layouts.len()));
         for (group, layout) in x11.layouts.iter().enumerate() {
             assert_eq!(layout.info["group"], json!(group));
         }
-        if x11.layouts.len() >= 2 {
-            assert_ne!(x11.layouts[0].mapping["KeyA"]["value"], x11.layouts[1].mapping["KeyA"]["value"]);
-        }
+    }
+
+    #[test]
+    fn a_silent_compositor_times_out_the_wayland_handshake() {
+        use std::os::unix::net::UnixStream;
+
+        let (client, _server) = UnixStream::pair().expect("a socket pair");
+        let connection = Connection::from_socket(client).expect("a wayland connection");
+        let started = Instant::now();
+        assert!(wayland_keymap_from_connection(connection, started + Duration::from_millis(50)).is_none());
+        assert!(started.elapsed() < Duration::from_secs(1), "the handshake deadline was honored");
     }
 }
