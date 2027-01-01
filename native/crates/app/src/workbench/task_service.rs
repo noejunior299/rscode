@@ -1316,7 +1316,7 @@ fn shell_command_line_for(execution: &Value, executable: &std::path::Path) -> St
                 let text = value_text(value);
                 match quoting_mode(&value["quoting"]) {
                     Quoting::Weak => weak_quote(&text),
-                    Quoting::Escape => escape_quote(&text),
+                    Quoting::Escape => escape_quote(&text, kind),
                     Quoting::Strong => strong_quote(&text, kind),
                 }
             }
@@ -1388,7 +1388,9 @@ fn quote_if_necessary(value: &str, kind: ShellKind) -> String {
     if value.is_empty() {
         return "''".to_owned();
     }
-    if is_already_quoted_word(value, kind) || value.chars().all(is_shell_safe) { value.to_owned() } else { strong_quote(value, kind) }
+    // zsh's EQUALS option expands a word starting with `=`, so such a plain argument is quoted; `=` inside stays plain.
+    let zsh_equals = kind == ShellKind::Posix && value.starts_with('=');
+    if is_already_quoted_word(value, kind) || (value.chars().all(is_shell_safe) && !zsh_equals) { value.to_owned() } else { strong_quote(value, kind) }
 }
 
 fn is_already_quoted_word(value: &str, kind: ShellKind) -> bool {
@@ -1474,14 +1476,17 @@ fn weak_quote(value: &str) -> String {
 }
 
 /// `ShellQuoting.Escape`: a backslash before every character that is not a safe shell word character; a newline is a
-/// single-quoted segment because a backslash-newline pair is removed by a POSIX shell.
-fn escape_quote(value: &str) -> String {
+/// single-quoted segment because a backslash-newline pair is removed by a POSIX shell. A leading `=` is escaped for
+/// POSIX shells so zsh's EQUALS expansion leaves it literal.
+fn escape_quote(value: &str, kind: ShellKind) -> String {
     if value.is_empty() {
         return "''".to_owned();
     }
     let mut escaped = String::new();
-    for character in value.chars() {
-        if character == '\n' {
+    for (index, character) in value.chars().enumerate() {
+        if index == 0 && character == '=' && kind == ShellKind::Posix {
+            escaped.push_str("\\=");
+        } else if character == '\n' {
             escaped.push('\'');
             escaped.push('\n');
             escaped.push('\'');
@@ -1518,6 +1523,10 @@ mod tests {
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "weak" }] })), "echo \"a b\"");
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "escape" }] })), "echo a\\ b");
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a;id", "quoting": "escape" }] })), "echo a\\;id");
+        assert_eq!(posix(json!({ "command": "echo", "args": ["=ls"] })), "echo '=ls'");
+        assert_eq!(posix(json!({ "command": "echo", "args": ["===="] })), "echo '===='");
+        assert_eq!(posix(json!({ "command": "echo", "args": ["--key=value"] })), "echo --key=value");
+        assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "=ls", "quoting": "escape" }] })), "echo \\=ls");
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "", "quoting": "escape" }] })), "echo ''");
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": 3 }] })), "echo \"a b\"", "numeric weak");
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": 2 }] })), "echo 'a b'", "numeric strong");
@@ -1580,6 +1589,9 @@ mod tests {
             (json!("\"a\";id;\"b\""), "\"a\";id;\"b\""),
             (json!("'a';id;'b'"), "'a';id;'b'"),
             (json!("a b\nc"), "a b\nc"),
+            (json!("=ls"), "=ls"),
+            (json!("--key=value"), "--key=value"),
+            (json!({ "value": "=ls", "quoting": "escape" }), "=ls"),
             (json!({ "value": "a b\nc", "quoting": "escape" }), "a b\nc"),
             (json!({ "value": "", "quoting": "escape" }), ""),
             (json!({ "value": "\\$HOME", "quoting": "weak" }), "$HOME"),
