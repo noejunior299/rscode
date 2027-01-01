@@ -48,6 +48,7 @@ const REPLACE_PREVIEW_QUERY: &str = r#"{"scheme":"file"}"#;
 struct ReplaceOutcome {
     applied: bool,
     replaced: usize,
+    files: usize,
     skipped: usize,
 }
 
@@ -58,6 +59,8 @@ struct ReplacePlan {
     files: Vec<(String, PathBuf, Vec<Match>)>,
     /// Model versions of the files already open when the plan was made.
     open_versions: Vec<(String, PathBuf, u64)>,
+    /// Target files with no model when the plan was made that were not loaded from disk either.
+    unopened: Vec<(String, PathBuf)>,
 }
 
 fn replace_preview_path(path: &Path) -> PathBuf {
@@ -877,6 +880,7 @@ impl Workbench {
         if let Some(cancellation) = self.search.cancellation.take() {
             cancellation.cancel();
         }
+        self.search.generation = self.search.generation.wrapping_add(1);
         self.search.validation = None;
         self.search.state = SearchUiState::Searching;
         self.search.focus_and_select(None);
@@ -1075,6 +1079,7 @@ impl Workbench {
 
     /// `onQueryValidationError`: the search input shows the error, the results go.
     fn show_search_error(&mut self, error: String, cx: &mut Context<Self>) {
+        self.search.generation = self.search.generation.wrapping_add(1);
         self.search.state = SearchUiState::Idle;
         self.search.validation = Some(error);
         self.search.result = Default::default();
@@ -1112,6 +1117,7 @@ impl Workbench {
 
     /// `clearSearchResults`: with `clear_input` the inputs empty too, the include and exclude ones once the others are.
     pub(super) fn clear_search_results(&mut self, clear_input: bool, cx: &mut Context<Self>) {
+        self.search.generation = self.search.generation.wrapping_add(1);
         self.search.result = Default::default();
         self.search.focus_and_select(None);
         self.search.message = None;
@@ -1451,7 +1457,16 @@ impl Workbench {
             }
             files.push((scheme.to_string(), file_match.path.clone(), matches));
         }
-        let plan = ReplacePlan { pattern, preserve_case, files, open_versions };
+        let mut unopened = Vec::new();
+        for (scheme, path, _) in &files {
+            if !open_versions.iter().any(|(known_scheme, known_path, _)| known_scheme == scheme && known_path == path)
+                && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == path)
+                && !unopened.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == path)
+            {
+                unopened.push((scheme.clone(), path.clone()));
+            }
+        }
+        let plan = ReplacePlan { pattern, preserve_case, files, open_versions, unopened };
         if to_load.is_empty() {
             let outcome = self.apply_search_replace_plan(plan, Vec::new(), cx);
             on_done(self, outcome, cx);
@@ -1484,6 +1499,11 @@ impl Workbench {
         for (scheme, path, version) in &plan.open_versions {
             let current = self.editors.model(scheme, path).map(|model| u64::from(model.text_model().version_id));
             if current != Some(*version) {
+                unavailable.push((scheme.clone(), path.clone()));
+            }
+        }
+        for (scheme, path) in &plan.unopened {
+            if self.editors.model(scheme, path).is_some() {
                 unavailable.push((scheme.clone(), path.clone()));
             }
         }
@@ -1551,23 +1571,24 @@ impl Workbench {
         }
         if edits.is_empty() {
             if skipped > 0 {
-                self.notify_warning(format!("Search replace skipped {skipped} match(es) that could not be applied safely."));
+                self.notify_warning(crate::nls::localize_args("rscode/workbench/search#replaceSkipped", "Search replace skipped {0} match(es) that could not be applied safely.", &[&skipped.to_string()]));
             }
-            return ReplaceOutcome { applied: false, replaced: 0, skipped };
+            return ReplaceOutcome { applied: false, replaced: 0, files: 0, skipped };
         }
         if let Err(error) = self.apply_workspace_text_edits(&Value::Array(edits), &Value::Null, files::operations::new_undo_group(), None, cx) {
             eprintln!("search replace: {error}");
             let message = error["message"].as_str().map(str::to_owned).unwrap_or_else(|| error.to_string());
-            self.notify_error(format!("Search replace failed: {message}"));
-            return ReplaceOutcome { applied: false, replaced: 0, skipped };
+            self.notify_error(crate::nls::localize_args("rscode/workbench/search#replaceFailed", "Search replace failed: {0}", &[&message]));
+            return ReplaceOutcome { applied: false, replaced: 0, files: 0, skipped };
         }
+        let applied_files = paths.len();
         for (scheme, path) in paths {
             drop(self.save_model(scheme, path, SaveReason::Explicit, cx));
         }
         if skipped > 0 {
-            self.notify_warning(format!("Search replace skipped {skipped} match(es) that could not be applied safely."));
+            self.notify_warning(crate::nls::localize_args("rscode/workbench/search#replaceSkipped", "Search replace skipped {0} match(es) that could not be applied safely.", &[&skipped.to_string()]));
         }
-        ReplaceOutcome { applied: true, replaced, skipped }
+        ReplaceOutcome { applied: true, replaced, files: applied_files, skipped }
     }
 
     /// `replaceAll`: confirmed, every match is replaced, the results go and the message tells what was replaced.
@@ -1583,6 +1604,7 @@ impl Workbench {
         self.search.state = SearchUiState::Idle;
         cx.notify();
         let (occurrences, files) = (self.search.result.count(), self.search.result.file_count());
+        let search_generation = self.search.generation;
         let replace_value = self.search.value(SearchField::Replace).to_string();
         let message = replace_all_confirmation_message(occurrences, files, &replace_value);
         cx.spawn_in(window, async move |workbench, cx| {
@@ -1597,9 +1619,9 @@ impl Workbench {
             let _ = workbench.update(cx, |workbench, cx| {
                 let targets: Vec<(usize, Option<usize>)> = (0..workbench.search.result.files.len()).map(|file| (file, None)).collect();
                 workbench.replace_search_targets(&targets, cx, move |workbench, outcome, cx| {
-                    if outcome.applied {
-                        let replaced = if outcome.skipped == 0 { occurrences } else { outcome.replaced };
-                        workbench.search.message = Some(vec![MessagePart::Text(after_replace_all_message(replaced, files, &replace_value))]);
+                    if workbench.search.generation == search_generation && outcome.applied {
+                        let (replaced, replaced_files) = if outcome.skipped == 0 { (occurrences, files) } else { (outcome.replaced, outcome.files) };
+                        workbench.search.message = Some(vec![MessagePart::Text(after_replace_all_message(replaced, replaced_files, &replace_value))]);
                         if outcome.skipped == 0 {
                             workbench.search.result = Default::default();
                             workbench.search.focus_and_select(None);

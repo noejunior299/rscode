@@ -371,6 +371,34 @@ fn replace_all_reads_a_lookbehind_match_cut_by_the_preview_from_the_file(cx: &mu
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[gpui::test]
+fn replace_all_reads_two_cut_matches_sharing_one_preview_line(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-replace-two-cut", cx);
+    let line = format!("{} sep {}\n", "x".repeat(20_000), "x".repeat(20_000));
+    std::fs::write(dir.join("long.txt"), &line).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "(x+)", "replace": "<$1>", "isRegex": true, "triggerSearch": true })], cx);
+    run(&workbench, "search.action.replaceAll", Vec::new(), cx);
+    assert_eq!(std::fs::read_to_string(dir.join("long.txt")).unwrap(), format!("<{}> sep <{}>\n", "x".repeat(20_000), "x".repeat(20_000)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn replace_all_skips_a_cut_match_when_the_source_changed_and_reports_it(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-replace-changed", cx);
+    let path = dir.join("long.txt");
+    std::fs::write(&path, format!("start{}end\n", "x".repeat(20_000))).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "start(x+)end", "replace": "<$1>", "isRegex": true, "triggerSearch": true })], cx);
+    std::fs::write(&path, "changed\n").unwrap();
+    run(&workbench, "search.action.replaceAll", Vec::new(), cx);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "changed\n");
+    let warnings: Vec<String> = workbench.read_with(cx, |workbench, _| {
+        workbench.notifications.model.items.iter().filter(|item| item.severity == crate::notifications::Severity::Warning).map(|item| item.message.raw.clone()).collect()
+    });
+    assert!(warnings.iter().any(|message| message.contains("skipped 1")), "{warnings:?}");
+    assert!(!workbench.read_with(cx, |workbench, _| workbench.search.result.is_empty()), "the skipped search keeps its results");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Replace All replaces the matches its question counts: a running search and one about to start stop for it, and the
 /// search starts over when the answer is no, but not for a query that Find in Files only filled in.
 #[gpui::test]

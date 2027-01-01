@@ -115,6 +115,8 @@ pub struct SearchView {
     /// `search.defaultViewMode` until a view action changes it: the tree view groups files by folder.
     pub tree_view: bool,
     pub result: SearchResult,
+    /// Bumped for every new search state so a deferred operation can tell whether it still owns the view.
+    pub(super) generation: u64,
     /// The content pattern of the shown results, with smart case applied; models that change are searched with it.
     pub pattern: Option<search::query::PatternInfo>,
     /// The collapse state a row was given by the user or by a collapse or expand action.
@@ -166,6 +168,7 @@ impl SearchView {
             show_context: false,
             tree_view: false,
             result: SearchResult::default(),
+            generation: 0,
             pattern: None,
             collapsed: HashMap::new(),
             focused: None,

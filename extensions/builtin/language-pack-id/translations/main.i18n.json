@@ -8908,6 +8908,10 @@
 			"saveWorkspaceMessage": "Apakah Anda ingin menyimpan konfigurasi ruang kerja Anda sebagai berkas?",
 			"workspaceOpenedDetail": "Ruang kerja sudah terbuka di jendela lain. Silakan tutup jendela tersebut terlebih dahulu, lalu coba lagi.",
 			"workspaceOpenedMessage": "Tidak dapat menyimpan ruang kerja '{0}'"
+		},
+		"rscode/workbench/search": {
+			"replaceFailed": "Search replace failed: {0}",
+			"replaceSkipped": "Search replace skipped {0} match(es) that could not be applied safely."
 		}
 	}
 }

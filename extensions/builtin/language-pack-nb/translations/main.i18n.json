@@ -8906,6 +8906,10 @@
 			"saveWorkspaceMessage": "Vil du lagre konfigurasjonen for arbeidsområdet som en fil?",
 			"workspaceOpenedDetail": "Arbeidsområdet er allerede åpent i et annet vindu. Lukk det vinduet og prøv på nytt.",
 			"workspaceOpenedMessage": "Kan ikke lagre arbeidsområdet «{0}»"
+		},
+		"rscode/workbench/search": {
+			"replaceFailed": "Search replace failed: {0}",
+			"replaceSkipped": "Search replace skipped {0} match(es) that could not be applied safely."
 		}
 	}
 }

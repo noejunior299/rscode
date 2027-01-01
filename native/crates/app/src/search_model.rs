@@ -101,14 +101,20 @@ fn hears_every_change(folder_query: &FolderQuery, watch_excludes: &[String]) -> 
 
 impl Match {
     pub fn new(preview_lines: impl Into<Arc<[String]>>, preview_range: SearchRange, range: SearchRange) -> Self {
+        Self::new_with_cut(preview_lines, preview_range, range, false)
+    }
+
+    /// A match whose preview the producer marked as cut before its source end; the producer's per-match flag catches
+    /// shared preview lines whose total length is larger than one cut match.
+    pub fn new_with_cut(preview_lines: impl Into<Arc<[String]>>, preview_range: SearchRange, range: SearchRange, preview_cut: bool) -> Self {
         let preview_lines: Arc<[String]> = preview_lines.into();
         let preview_line_lengths: Arc<[usize]> = preview_lines.iter().map(|line| line.encode_utf16().count()).collect();
         let line_start = SearchRange { start_line: preview_range.start_line, start_column: 0, end_line: preview_range.start_line, end_column: 0 };
-        Match { range, preview_lines, preview_line_lengths, preview_cut: false, preview_range: line_start, inside: 0..0 }.beside(preview_range, range)
+        Match { range, preview_lines, preview_line_lengths, preview_cut: false, preview_range: line_start, inside: 0..0 }.beside(preview_range, range, preview_cut)
     }
 
     /// Another match in the same preview lines, its bytes counted on from this one's: a minified line has thousands.
-    fn beside(&self, preview_range: SearchRange, range: SearchRange) -> Self {
+    fn beside(&self, preview_range: SearchRange, range: SearchRange, preview_cut: bool) -> Self {
         let text = &self.preview_lines[preview_range.start_line];
         let is_after = preview_range.start_line == self.preview_range.start_line && preview_range.start_column >= self.preview_range.start_column;
         let (column, byte) = if is_after { (self.preview_range.start_column, self.inside.start) } else { (0, 0) };
@@ -118,7 +124,7 @@ impl Match {
             false => text.len(),
         };
         let line_len = |line: usize| self.preview_line_lengths.get(line).copied().unwrap_or(0);
-        let preview_cut = preview_range.start_column > line_len(preview_range.start_line) || preview_range.end_column > line_len(preview_range.end_line);
+        let preview_cut = preview_cut || preview_range.start_column > line_len(preview_range.start_line) || preview_range.end_column > line_len(preview_range.end_line);
         Match { range, preview_lines: self.preview_lines.clone(), preview_line_lengths: self.preview_line_lengths.clone(), preview_cut, preview_range, inside: start..end }
     }
 
@@ -254,7 +260,7 @@ impl SearchResult {
                 continue;
             }
             let Some(locations) = result["rangeLocations"].as_array() else { continue };
-            let locations = locations.iter().filter_map(|location| Some(RangeLocation { source: search_range(&location["source"])?, preview: search_range(&location["preview"])? }));
+            let locations = locations.iter().filter_map(|location| Some(RangeLocation { source: search_range(&location["source"])?, preview: search_range(&location["preview"])?, preview_cut: location["previewCut"] == true }));
             let preview_lines = result["previewText"].as_str().unwrap_or_default().split('\n').map(str::to_string).collect();
             for new in text_search_matches(preview_lines, locations) {
                 self.files[index].add(new);
@@ -334,7 +340,7 @@ fn editor_matches(lines: &[String], found: &[FindMatch]) -> Vec<Match> {
         };
         let locations = group.iter().map(|found| {
             let source = SearchRange { start_line: first, start_column: utf16_column(found.range.start), end_line: last, end_column: utf16_column(found.range.end) };
-            RangeLocation { source, preview: SearchRange { start_line: 0, end_line: last - first, ..source } }
+            RangeLocation { source, preview: SearchRange { start_line: 0, end_line: last - first, ..source }, preview_cut: false }
         });
         matches.extend(text_search_matches(lines[first..=last].into(), locations));
     }
@@ -344,13 +350,13 @@ fn editor_matches(lines: &[String], found: &[FindMatch]) -> Vec<Match> {
 /// `textSearchResultToMatches`: a match per location, all with the same preview lines.
 fn text_search_matches(preview_lines: Arc<[String]>, locations: impl Iterator<Item = RangeLocation>) -> Vec<Match> {
     let mut matches: Vec<Match> = Vec::new();
-    for RangeLocation { source, preview } in locations {
+    for RangeLocation { source, preview, preview_cut } in locations {
         if preview.start_line >= preview_lines.len() || preview.end_line >= preview_lines.len() {
             continue;
         }
         matches.push(match matches.last() {
-            Some(last) => last.beside(preview, source),
-            None => Match::new(preview_lines.clone(), preview, source),
+            Some(last) => last.beside(preview, source, preview_cut),
+            None => Match::new_with_cut(preview_lines.clone(), preview, source, preview_cut),
         });
     }
     matches
