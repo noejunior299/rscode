@@ -53,6 +53,8 @@ static STATE: Mutex<Option<LinuxState>> = Mutex::new(None);
 /// Bumped whenever the keymap or the selected layout changes, so the mapper can tell a different mapping even when
 /// its layout metadata is identical.
 static LAYOUT_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// The newest background layout load; an older load that finishes later must not overwrite it.
+static LAYOUT_LOAD_REQUEST: AtomicU64 = AtomicU64::new(0);
 
 fn bump_generation() {
     LAYOUT_GENERATION.fetch_add(1, Ordering::Relaxed);
@@ -62,19 +64,29 @@ pub fn layout_generation() -> u64 {
     LAYOUT_GENERATION.load(Ordering::Relaxed)
 }
 
+pub fn begin_layout_load() -> u64 {
+    LAYOUT_LOAD_REQUEST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 /// A keymap read off the display server, ready to install on the GPUI thread.
 pub struct LoadedLayout {
     state: LinuxState,
+    request: u64,
 }
 
-pub fn load_layout(enabled: bool) -> LoadedLayout {
-    LoadedLayout { state: read_state(enabled) }
+pub fn load_layout(enabled: bool, request: u64) -> LoadedLayout {
+    LoadedLayout { state: read_state(enabled), request }
 }
 
 impl LoadedLayout {
-    pub fn install(self) {
+    /// Installs the result only when it belongs to the newest layout-change request; returns whether it did.
+    pub fn install(self) -> bool {
+        if self.request != LAYOUT_LOAD_REQUEST.load(Ordering::Relaxed) {
+            return false;
+        }
         *STATE.lock().expect("the Linux keyboard layout lock is never poisoned") = Some(self.state);
         bump_generation();
+        true
     }
 }
 
@@ -119,9 +131,11 @@ pub fn current_raw_mapping() -> Value {
 /// `NativeKeyboardLayoutService.validateKeyPress`: switches to the layout that produced the key press when the
 /// current one cannot have produced it; returns whether it switched.
 pub fn validate_key_press(key_press: &KeyPress) -> bool {
-    ensure_loaded();
     let mut state = STATE.lock().expect("the Linux keyboard layout lock is never poisoned");
-    let state = state.as_mut().expect("loaded above");
+    let Some(state) = state.as_mut() else {
+        // The initial background load has not arrived yet; never block the GPUI thread waiting for the compositor.
+        return false;
+    };
     let switched = state.validate_key_press(key_press);
     if switched {
         bump_generation();

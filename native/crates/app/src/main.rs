@@ -1034,9 +1034,10 @@ fn build_workbench(prepared: PreparedWindow, window: &mut Window, cx: &mut gpui:
     let home = home_dir().unwrap_or_default();
     workbench.start_logs(output::log_levels::argv_file(&home), window_logs.parent().expect("a session folder").to_path_buf(), cx);
     workbench.skip_dialogs = development.as_ref().is_some_and(|development| development.tests_path.is_some());
-    workbench.refresh_keyboard_mapper();
     #[cfg(target_os = "linux")]
     workbench.watch_keyboard_layout(cx);
+    #[cfg(not(target_os = "linux"))]
+    workbench.refresh_keyboard_mapper();
     workbench.extensions_viewlet.disabled_in_env = disabled_in_env.clone();
     workbench.extensions_viewlet.disable_all_in_env = disable_all_in_env;
     workbench.extension_development = development.is_some();

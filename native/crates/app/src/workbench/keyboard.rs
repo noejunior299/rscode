@@ -225,26 +225,29 @@ impl Workbench {
         }
     }
 
-    /// GPUI's `on_keyboard_layout_change` on Linux: re-read the OS keymap off the GPUI thread and apply it.
+    /// GPUI's `on_keyboard_layout_change` on Linux and the initial load: read the OS keymap off the GPUI thread.
     #[cfg(target_os = "linux")]
-    pub fn watch_keyboard_layout(&self, cx: &mut Context<Self>) {
+    pub fn watch_keyboard_layout(&mut self, cx: &mut Context<Self>) {
+        self.reload_keyboard_layout(cx);
         let workbench = cx.entity().downgrade();
         cx.on_keyboard_layout_change(move |cx| {
-            let _ = workbench.update(cx, |workbench, cx| workbench.keyboard_layout_changed(cx));
+            let _ = workbench.update(cx, |workbench, cx| workbench.reload_keyboard_layout(cx));
         })
         .detach();
     }
 
     #[cfg(target_os = "linux")]
-    fn keyboard_layout_changed(&mut self, cx: &mut Context<Self>) {
+    fn reload_keyboard_layout(&mut self, cx: &mut Context<Self>) {
         let wayland_keymap = self.settings.lock().unwrap().get_value(Some("keyboard.waylandKeymap"), &Default::default()) != Some(json!(false));
         crate::keyboard_layout::set_wayland_keymap(wayland_keymap);
-        let load = cx.background_executor().spawn(async move { crate::keyboard_layout::load_layout(wayland_keymap) });
+        let request = crate::keyboard_layout::begin_layout_load();
+        let load = cx.background_executor().spawn(async move { crate::keyboard_layout::load_layout(wayland_keymap, request) });
         cx.spawn(async move |workbench, cx| {
             let loaded = load.await;
             let _ = workbench.update(cx, |workbench, cx| {
-                loaded.install();
-                workbench.refresh_keyboard_mapper();
+                if loaded.install() {
+                    workbench.refresh_keyboard_mapper();
+                }
                 cx.notify();
             });
         })
@@ -355,6 +358,12 @@ impl Workbench {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = key_code;
+        // A press-selected layout in another window changes the shared mapper; rebuild this window's resolver before
+        // resolving this key even when layout validation does not switch layouts again.
+        #[cfg(target_os = "linux")]
+        if self.keybindings.mapper_generation != crate::keyboard_mapper::generation() {
+            self.rebuild_resolver();
+        }
         if self.keybindings.hold_mode.is_some() {
             // A lone modifier keystroke is that modifier's key up (see below), and every key up ends hold mode.
             if !is_lone_modifier_up(keystroke) {
