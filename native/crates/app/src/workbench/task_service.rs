@@ -1299,39 +1299,116 @@ fn merge_tasks(configured: Vec<Task>, provided: Vec<Task>) -> Vec<Task> {
     result
 }
 
-/// `_buildShellCommandLine` for a POSIX shell: the command line, quoting every argument that is not a plain shell word
-/// and every argument whose object names its `quoting` (`strong`, `weak` or `escape`).
+/// `_buildShellCommandLine`: quoting arguments for a POSIX shell, and keeping the old space-only quoting for other
+/// shells (cmd.exe and PowerShell on Windows), where POSIX quotes are not quotes.
 fn shell_command_line(execution: &Value) -> String {
     if let Some(command_line) = execution["commandLine"].as_str() {
         return command_line.to_owned();
     }
     let value_text = |value: &Value| value.as_str().map(str::to_owned).unwrap_or_else(|| value["value"].as_str().unwrap_or_default().to_owned());
-    let quote = |value: &Value| match value {
-        Value::Object(_) => match value["quoting"].as_str().map(str::to_ascii_lowercase).as_deref() {
-            Some("weak") => format!("\"{}\"", value_text(value).replace('\\', "\\\\").replace('"', "\\\"")),
-            Some("escape") => value_text(value).chars().map(|character| if is_shell_safe(character) { character.to_string() } else { format!("\\{character}") }).collect::<Vec<_>>().concat(),
-            _ => strong_quote(&value_text(value)),
-        },
-        _ => quote_if_necessary(&value_text(value)),
+    let posix = is_posix_shell(execution);
+    let quote_arg = |value: &Value| -> String {
+        if !posix {
+            return legacy_quote(&value_text(value));
+        }
+        match value {
+            Value::Object(_) => {
+                let text = value_text(value);
+                match quoting_mode(&value["quoting"]) {
+                    Quoting::Weak => format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")),
+                    Quoting::Escape => escape_quote(&text),
+                    Quoting::Strong => strong_quote(&text),
+                }
+            }
+            _ => quote_if_necessary(&value_text(value)),
+        }
     };
-    let mut parts = vec![quote(&execution["command"])];
-    parts.extend(execution["args"].as_array().into_iter().flatten().map(|arg| quote(arg)));
+    let command = match &execution["command"] {
+        Value::Object(_) if posix => quote_arg(&execution["command"]),
+        command => legacy_quote(&value_text(command)),
+    };
+    let mut parts = vec![command];
+    parts.extend(execution["args"].as_array().into_iter().flatten().map(|arg| quote_arg(arg)));
     parts.join(" ")
 }
 
-/// A plain argument stays a single shell word when every character is one of safe ASCII word characters. `~`, `$`,
-/// backticks, globs and every shell operator are quoted, as are empty arguments (`''`).
+/// `_shellQuotes` of terminalTaskSystem.ts: `bash`/`zsh` and the Linux/macOS default use POSIX quoting; an explicit
+/// `cmd`/`powershell`/`pwsh` (and the Windows default) keeps the previous space-only quoting.
+fn is_posix_shell(execution: &Value) -> bool {
+    let executable = execution["options"]["executable"].as_str().unwrap_or_default();
+    let name = std::path::Path::new(executable)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    match name {
+        "cmd" | "powershell" | "pwsh" => false,
+        "bash" | "zsh" | "sh" | "dash" | "ksh" | "fish" => true,
+        _ => !cfg!(windows),
+    }
+}
+
+/// The previous port behaviour, kept for non-POSIX shells: quote only a value with a space that is not already wrapped.
+fn legacy_quote(value: &str) -> String {
+    if value.contains(' ') && !value.starts_with('\'') && !value.starts_with('"') { format!("'{value}'") } else { value.to_owned() }
+}
+
+enum Quoting {
+    Escape,
+    Strong,
+    Weak,
+}
+
+/// `ShellQuoting.from`: string names or the DTO's numeric enum (1 Escape, 2 Strong, 3 Weak); unknown values are Strong.
+fn quoting_mode(value: &Value) -> Quoting {
+    match value {
+        Value::String(kind) => match kind.to_ascii_lowercase().as_str() {
+            "escape" => Quoting::Escape,
+            "weak" => Quoting::Weak,
+            _ => Quoting::Strong,
+        },
+        Value::Number(number) => match number.as_u64() {
+            Some(1) => Quoting::Escape,
+            Some(3) => Quoting::Weak,
+            _ => Quoting::Strong,
+        },
+        _ => Quoting::Strong,
+    }
+}
+
+/// A plain argument stays a single shell word when every character is one of safe ASCII word characters, or when it
+/// is already one properly terminated quoted word. `~`, `$`, backticks, globs and every shell operator are quoted, as
+/// are empty arguments (`''`).
 fn quote_if_necessary(value: &str) -> String {
     if value.is_empty() {
         return "''".to_owned();
     }
-    if value.len() >= 2 {
-        let first = value.as_bytes()[0] as char;
-        if matches!(first, '\'' | '"') && value.ends_with(first) {
-            return value.to_owned();
+    if is_already_quoted_word(value) || value.chars().all(is_shell_safe) { value.to_owned() } else { strong_quote(value) }
+}
+
+fn is_already_quoted_word(value: &str) -> bool {
+    let mut chars = value.chars();
+    let Some(first) = chars.next() else { return false };
+    if !matches!(first, '\'' | '"') || !value.ends_with(first) || value.len() < 2 {
+        return false;
+    }
+    let inner = &value[first.len_utf8()..value.len() - first.len_utf8()];
+    if first == '\'' {
+        return !inner.contains('\'');
+    }
+    let mut chars = inner.chars();
+    while let Some(character) = chars.next() {
+        match character {
+            '\\' => {
+                if chars.next().is_none() {
+                    return false;
+                }
+            }
+            '"' | '$' | '`' => return false,
+            _ => {}
         }
     }
-    if value.chars().all(is_shell_safe) { value.to_owned() } else { strong_quote(value) }
+    true
 }
 
 fn is_shell_safe(character: char) -> bool {
@@ -1340,6 +1417,25 @@ fn is_shell_safe(character: char) -> bool {
 
 fn strong_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// `ShellQuoting.Escape`: a backslash before every character that is not a safe shell word character; a newline is a
+/// single-quoted segment because a backslash-newline pair is removed by a POSIX shell.
+fn escape_quote(value: &str) -> String {
+    let mut escaped = String::new();
+    for character in value.chars() {
+        if character == '\n' {
+            escaped.push('\'');
+            escaped.push('\n');
+            escaped.push('\'');
+        } else if is_shell_safe(character) {
+            escaped.push(character);
+        } else {
+            escaped.push('\\');
+            escaped.push(character);
+        }
+    }
+    escaped
 }
 
 #[cfg(test)]
@@ -1362,7 +1458,42 @@ mod tests {
         assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "weak" }] })), "echo \"a b\"");
         assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "escape" }] })), "echo a\\ b");
         assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a;id", "quoting": "escape" }] })), "echo a\\;id");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": 3 }] })), "echo \"a b\"", "numeric weak");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": 2 }] })), "echo 'a b'", "numeric strong");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": 1 }] })), "echo a\\ b", "numeric escape");
+        assert_eq!(line(json!({ "command": "echo", "args": ["\"a\";id;\"b\""] })), "echo '\"a\";id;\"b\"'");
+        assert_eq!(line(json!({ "command": "echo", "args": ["'a';id;'b'"] })), "echo ''\\''a'\\'';id;'\\''b'\\'''");
+        assert_eq!(line(json!({ "command": "echo", "args": ["\"$(id)\""] })), "echo '\"$(id)\"'");
+        assert_eq!(line(json!({ "command": "echo", "args": [{ "value": "a b\nc", "quoting": "escape" }] })), "echo a\\ b'\n'c");
+        assert_eq!(line(json!({ "command": "~/bin/tool", "args": ["ok"] })), "~/bin/tool ok");
+        assert_eq!(line(json!({ "command": "type", "args": ["C:\\temp\\data.txt"], "options": { "executable": "cmd.exe" } })), "type C:\\temp\\data.txt");
         assert_eq!(line(json!({ "commandLine": "echo 'a;id'", "options": null })), "echo 'a;id'");
+    }
+
+    /// The shell sees each argument as the exact value, including quoting modes and shell syntax in plain arguments.
+    #[cfg(unix)]
+    #[test]
+    fn shell_quoting_survives_a_posix_shell_round_trip() {
+        let run = |arg: Value| {
+            let line = shell_command_line(&json!({ "command": "printf", "args": ["%s", arg] }));
+            let output = std::process::Command::new("/bin/sh").arg("-c").arg(&line).output().expect("sh runs");
+            assert!(output.status.success(), "{line}: {output:?}");
+            String::from_utf8(output.stdout).expect("utf-8 output")
+        };
+        for (arg, expected) in [
+            (json!("a;id"), "a;id"),
+            (json!("$(id)"), "$(id)"),
+            (json!("a|id"), "a|id"),
+            (json!(""), ""),
+            (json!("\"a\";id;\"b\""), "\"a\";id;\"b\""),
+            (json!("'a';id;'b'"), "'a';id;'b'"),
+            (json!("a b\nc"), "a b\nc"),
+            (json!({ "value": "a b\nc", "quoting": "escape" }), "a b\nc"),
+        ] {
+            assert_eq!(run(arg), expected);
+        }
+        assert_eq!(run(json!({ "value": "$HOME", "quoting": 3 })), std::env::var("HOME").unwrap_or_default());
+        assert_eq!(run(json!({ "value": "$HOME", "quoting": 2 })), "$HOME");
     }
 
     #[test]
