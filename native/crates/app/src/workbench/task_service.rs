@@ -1301,11 +1301,6 @@ fn merge_tasks(configured: Vec<Task>, provided: Vec<Task>) -> Vec<Task> {
 
 /// `_buildShellCommandLine`: quoting arguments for the launch shell (POSIX or fish), and keeping the old space-only
 /// quoting for other shells (cmd.exe and PowerShell on Windows), where POSIX quotes are not quotes.
-fn shell_command_line(execution: &Value) -> String {
-    let executable = execution["options"]["executable"].as_str().map(std::path::Path::new).unwrap_or_else(|| std::path::Path::new(""));
-    shell_command_line_for(execution, executable)
-}
-
 fn shell_command_line_for(execution: &Value, executable: &std::path::Path) -> String {
     if let Some(command_line) = execution["commandLine"].as_str() {
         return command_line.to_owned();
@@ -1405,7 +1400,7 @@ fn is_already_quoted_word(value: &str, kind: ShellKind) -> bool {
     let inner = &value[first.len_utf8()..value.len() - first.len_utf8()];
     if first == '\'' {
         return match kind {
-            ShellKind::Fish => !inner.contains(['\'', '\\']),
+            ShellKind::Fish => is_fish_single_quoted_word(inner),
             _ => !inner.contains('\''),
         };
     }
@@ -1418,8 +1413,24 @@ fn is_already_quoted_word(value: &str, kind: ShellKind) -> bool {
                 }
             }
             '"' | '$' | '`' => return false,
-            // fish runs `(command)` inside double quotes too.
-            '(' | ')' if kind == ShellKind::Fish => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Inside fish single quotes `\\` and `\'` are escape pairs and any other backslash is literal; an unescaped `'` or
+/// a backslash escaping the closing quote makes the word invalid.
+fn is_fish_single_quoted_word(inner: &str) -> bool {
+    let mut chars = inner.chars();
+    while let Some(character) = chars.next() {
+        match character {
+            '\\' => {
+                if chars.next().is_none() {
+                    return false;
+                }
+            }
+            '\'' => return false,
             _ => {}
         }
     }
@@ -1493,6 +1504,7 @@ mod tests {
     #[test]
     fn shell_task_arguments_stay_one_argument_and_honor_their_quoting() {
         let posix = |execution: Value| shell_command_line_for(&execution, std::path::Path::new("bash"));
+        let fish = |execution: Value| shell_command_line_for(&execution, std::path::Path::new("fish"));
         let windows = |execution: Value| shell_command_line_for(&execution, std::path::Path::new("cmd.exe"));
         let powershell = |execution: Value| shell_command_line_for(&execution, std::path::Path::new("pwsh"));
         assert_eq!(posix(json!({ "command": "echo", "args": ["a;id"] })), "echo 'a;id'");
@@ -1518,6 +1530,8 @@ mod tests {
         assert_eq!(posix(json!({ "command": "echo", "args": [{ "value": "a b\nc", "quoting": "escape" }] })), "echo a\\ b'\n'c");
         assert_eq!(posix(json!({ "command": "~/bin/tool", "args": ["ok"] })), "~/bin/tool ok");
         assert_eq!(posix(json!({ "commandLine": "echo 'a;id'", "options": null })), "echo 'a;id'");
+        assert_eq!(fish(json!({ "command": "echo", "args": ["'a\\b'"] })), "echo 'a\\b'");
+        assert_eq!(fish(json!({ "command": "echo", "args": ["\"(draft)\""] })), "echo \"(draft)\"");
         assert_eq!(powershell(json!({ "command": "echo", "args": [{ "value": "a b", "quoting": "escape" }] })), "echo 'a b'");
         assert_eq!(windows(json!({ "command": "type", "args": ["C:\\temp\\data.txt"] })), "type C:\\temp\\data.txt");
     }
@@ -1535,8 +1549,16 @@ mod tests {
             assert!(output.status.success(), "{line}: {output:?}");
             String::from_utf8(output.stdout).expect("utf-8 output")
         };
-        for arg in ["a\\'; printf INJECTED; #", "'a\\'", "a b", "a'b", "a\\b"] {
-            assert_eq!(run(json!(arg)), arg, "{arg:?}");
+        for (arg, expected) in [
+            ("a\\'; printf INJECTED; #", "a\\'; printf INJECTED; #"),
+            ("'a\\'", "'a\\'"),
+            ("'a\\b'", "a\\b"),
+            ("\"(draft)\"", "(draft)"),
+            ("a b", "a b"),
+            ("a'b", "a'b"),
+            ("a\\b", "a\\b"),
+        ] {
+            assert_eq!(run(json!(arg)), expected, "{arg:?}");
         }
     }
 
@@ -1545,7 +1567,7 @@ mod tests {
     #[test]
     fn shell_quoting_survives_a_posix_shell_round_trip() {
         let run = |arg: Value| {
-            let line = shell_command_line(&json!({ "command": "printf", "args": ["%s", arg] }));
+            let line = shell_command_line_for(&json!({ "command": "printf", "args": ["%s", arg] }), std::path::Path::new("/bin/sh"));
             let output = std::process::Command::new("/bin/sh").arg("-c").arg(&line).output().expect("sh runs");
             assert!(output.status.success(), "{line}: {output:?}");
             String::from_utf8(output.stdout).expect("utf-8 output")
