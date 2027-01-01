@@ -159,6 +159,42 @@ impl Match {
         text
     }
 
+    /// Whether ripgrep cut the preview before the match's end (`previewOptions.charsPerLine`): the preview is then
+    /// missing the match text after the cut and cannot compute a replacement from it.
+    pub fn preview_was_cut(&self) -> bool {
+        let line_len = |line: Option<&String>| line.map_or(0, |line| line.encode_utf16().count());
+        self.preview_range.start_column > line_len(self.preview_lines.get(self.preview_range.start_line))
+            || self.preview_range.end_column > line_len(self.preview_lines.get(self.preview_range.end_line))
+    }
+
+    /// The match text read from the file's source lines, from the match's start column to the end of its last line,
+    /// so regex lookahead and captured groups see the full text without the preview's cut.
+    pub fn source_match_text(&self, lines: &[String]) -> Option<String> {
+        let first = lines.get(self.range.start_line)?;
+        let start = take_utf16(first, self.range.start_column).len();
+        if self.range.start_line == self.range.end_line {
+            return Some(first[start..].to_string());
+        }
+        let last = lines.get(self.range.end_line)?;
+        let mut text = first[start..].to_string();
+        for line in &lines[self.range.start_line + 1..self.range.end_line] {
+            text.push('\n');
+            text.push_str(line);
+        }
+        text.push('\n');
+        text.push_str(last);
+        Some(text)
+    }
+
+    /// `match.replaceString` over the source lines when the preview was cut, else `None`.
+    pub fn replace_string_from_source(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String]) -> Option<String> {
+        if !self.preview_was_cut() {
+            return None;
+        }
+        let text = self.source_match_text(lines)?;
+        pattern.replace_string(&text, preserve_case)
+    }
+
     /// `MatchImpl.replaceString`: the replacement, retried without `\r` and then with the surrounding preview for a
     /// lookahead; the raw replace pattern when nothing matches (a multiline match).
     pub fn replace_string(&self, pattern: &ReplacePattern, preserve_case: bool) -> String {

@@ -1313,14 +1313,17 @@ impl Workbench {
         let Some(pattern) = self.search.replace_pattern() else { return false };
         let Some(file_match) = self.search.result.files.iter().find(|file| file.path == path) else { return false };
         let Some(source) = self.editors.model("file", path) else { return false };
-        let (mut lines, language_id) = (source.document().lines.clone(), source.document().language_id.clone());
+        let original_lines = source.document().lines.clone();
+        let (mut lines, language_id) = (original_lines.clone(), source.document().language_id.clone());
         for found in file_match.matches.iter().rev() {
             let range = found.range;
             let byte = |line: &str, utf16: usize| line.char_indices().nth(char_column(line, utf16)).map_or(line.len(), |(index, _)| index);
             let prefix = &lines[range.start_line][..byte(&lines[range.start_line], range.start_column)];
             let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
-            let replaced = format!("{prefix}{}{suffix}", found.replace_string(&pattern, self.search.preserve_case));
-            lines.splice(range.start_line..=range.end_line, replaced.split('\n').map(str::to_string).collect::<Vec<_>>());
+            let replaced = found
+                .replace_string_from_source(&pattern, self.search.preserve_case, &original_lines)
+                .unwrap_or_else(|| found.replace_string(&pattern, self.search.preserve_case));
+            lines.splice(range.start_line..=range.end_line, format!("{prefix}{replaced}{suffix}").split('\n').map(str::to_string).collect::<Vec<_>>());
         }
         let text = lines.join("\n");
         let preview_path = replace_preview_path(path);
@@ -1412,14 +1415,29 @@ impl Workbench {
                 Some(index) => vec![index],
                 None => (0..file_match.matches.len()).collect(),
             };
+            let source_lines = if indexes.iter().any(|&index| file_match.matches[index].preview_was_cut()) {
+                match self.editors.model(scheme, &file_match.path) {
+                    Some(model) => Some(model.document().lines.clone()),
+                    None if scheme == "file" => std::fs::read_to_string(&file_match.path)
+                        .ok()
+                        .map(|text| text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line).to_string()).collect()),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             for index in indexes {
                 let found = &file_match.matches[index];
                 let range = &found.range;
+                let text = source_lines
+                    .as_deref()
+                    .and_then(|lines| found.replace_string_from_source(&pattern, self.search.preserve_case, lines))
+                    .unwrap_or_else(|| found.replace_string(&pattern, self.search.preserve_case));
                 edits.push(json!({
                     "resource": { "scheme": scheme, "path": file_match.path.to_string_lossy() },
                     "textEdit": {
                         "range": { "startLineNumber": range.start_line + 1, "startColumn": range.start_column + 1, "endLineNumber": range.end_line + 1, "endColumn": range.end_column + 1 },
-                        "text": found.replace_string(&pattern, self.search.preserve_case),
+                        "text": text,
                     },
                 }));
             }
