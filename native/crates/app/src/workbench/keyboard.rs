@@ -202,8 +202,10 @@ impl Workbench {
     }
 
     fn rebuild_resolver(&mut self) {
-        self.keybindings.resolver = Resolver::new(self.keybindings.defaults.clone(), self.keybindings.overrides.clone());
+        // Read the generation before building the resolver: a mapper installed during the build then looks newer and
+        // forces another rebuild instead of being silently accepted as the resolver's mapper.
         self.keybindings.mapper_generation = crate::keyboard_mapper::generation();
+        self.keybindings.resolver = Resolver::new(self.keybindings.defaults.clone(), self.keybindings.overrides.clone());
         self.keybindings.generation += 1;
     }
 

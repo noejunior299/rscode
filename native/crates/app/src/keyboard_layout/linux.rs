@@ -86,10 +86,12 @@ pub fn load_layout(enabled: bool, request: u64) -> LoadedLayout {
 impl LoadedLayout {
     /// Installs the result only when it belongs to the newest layout-change request; returns whether it did.
     pub fn install(self) -> bool {
+        let mut shared = STATE.lock().expect("the Linux keyboard layout lock is never poisoned");
         if self.request != LAYOUT_LOAD_REQUEST.load(Ordering::Relaxed) {
             return false;
         }
-        *STATE.lock().expect("the Linux keyboard layout lock is never poisoned") = Some(self.state);
+        *shared = Some(self.state);
+        drop(shared);
         bump_generation();
         true
     }
