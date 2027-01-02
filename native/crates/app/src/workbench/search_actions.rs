@@ -1325,6 +1325,7 @@ impl Workbench {
     /// the current replace string and the file's current matches.
     pub(super) fn update_replace_previews(&mut self, cx: &mut Context<Self>) {
         let paths: Vec<PathBuf> = self.search.result.files.iter().map(|file| file.path.clone()).filter(|path| self.editors.model("private", &replace_preview_path(path)).is_some()).collect();
+        self.search.preview_sources.retain(|path, _| paths.contains(path));
         for path in paths {
             self.write_replace_preview(&path, cx);
         }
@@ -1335,19 +1336,33 @@ impl Workbench {
     fn write_replace_preview(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
         let Some(pattern) = self.search.replace_pattern() else { return false };
         let preserve_case = self.search.preserve_case;
-        let Some(file_match) = self.search.result.files.iter().find(|file| file.path == path) else { return false };
+        let Some(matches) = self.search.result.files.iter().find(|file| file.path == path).map(|file| file.matches.clone()) else { return false };
+        let Some(source) = self.editors.model("file", path) else { return false };
         let (text, language_id) = {
-            let Some(source) = self.editors.model("file", path) else { return false };
             let document = source.document();
             let mut lines = document.lines.clone();
             let language_id = document.language_id.clone();
-            for found in file_match.matches.iter().rev() {
+            let version = source.text_model().version_id;
+            let source_text = if matches.iter().any(|found| found.preview_was_cut()) {
+                let cached = self.search.preview_sources.get(path).filter(|(model_id, cached_version, _)| *model_id == source.model_id && *cached_version == version).map(|(_, _, text)| text.clone());
+                if let Some(text) = cached {
+                    Some(text)
+                } else {
+                    let joined: Arc<str> = document.lines.join("\n").into();
+                    self.search.preview_sources.insert(path.to_path_buf(), (source.model_id, version, joined.clone()));
+                    Some(joined)
+                }
+            } else {
+                None
+            };
+            for found in matches.iter().rev() {
                 let range = found.range;
                 let byte = |line: &str, utf16: usize| line.char_indices().nth(char_column(line, utf16)).map_or(line.len(), |(index, _)| index);
                 let prefix = &lines[range.start_line][..byte(&lines[range.start_line], range.start_column)];
                 let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
                 let replaced = if found.preview_was_cut() {
-                    let Some(replaced) = found.replace_string_from_source(&pattern, preserve_case, &document.lines) else { continue };
+                    let Some(source_text) = source_text.as_deref() else { continue };
+                    let Some(replaced) = found.replace_string_from_source_with_text(&pattern, preserve_case, &document.lines, source_text) else { continue };
                     replaced
                 } else {
                     found.replace_string(&pattern, preserve_case)
@@ -1408,11 +1423,15 @@ impl Workbench {
                 }
                 let row_key = key.clone();
                 let search_generation = self.search.generation;
+                let replaced_paths: Vec<PathBuf> = if matches!(key, RowKey::Match(..)) {
+                    Vec::new()
+                } else {
+                    targets.iter().filter_map(|&(file, _)| self.search.result.files.get(file).map(|file| file.path.clone())).collect()
+                };
                 self.replace_search_targets(&targets, cx, move |workbench, outcome, cx| {
-                    // Also apply the search generation check here, before touching the view.
                     if workbench.search.generation == search_generation && outcome.applied && outcome.skipped == 0 {
                         if !matches!(&row_key, RowKey::Match(..)) {
-                            workbench.dismiss_search_row(&row_key, cx);
+                            workbench.dismiss_search_paths(&replaced_paths, cx);
                             workbench.update_result_count_message();
                         }
                         if workbench.search.focused.as_ref() == Some(&row_key) || workbench.search.focused.is_none() {
@@ -1444,26 +1463,11 @@ impl Workbench {
         self.update_replace_previews(cx);
     }
 
-    /// Dismisses the current results row with the stable `RowKey`, after a deferred replace may have moved indexes.
-    fn dismiss_search_row(&mut self, key: &RowKey, cx: &mut Context<Self>) {
-        match key {
-            RowKey::File(path) => {
-                if let Some(index) = self.search.result.files.iter().position(|file| file.path == *path) {
-                    self.search.result.remove_file(index);
-                }
-            }
-            RowKey::Folder(folder) => {
-                let files: Vec<usize> = (0..self.search.result.files.len()).filter(|&index| self.search.result.files[index].path.starts_with(folder)).collect();
-                for index in files.into_iter().rev() {
-                    self.search.result.remove_file(index);
-                }
-            }
-            RowKey::Match(path, range) => {
-                if let Some(file) = self.search.result.files.iter().position(|file| file.path == *path)
-                    && let Some(index) = self.search.result.files[file].matches.iter().position(|found| [found.range.start_line, found.range.start_column, found.range.end_line, found.range.end_column] == *range)
-                {
-                    self.search.result.remove_match(file, index);
-                }
+    /// Removes only the captured files of a deferred replace, by path, leaving files that arrived in the meantime.
+    fn dismiss_search_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for path in paths {
+            if let Some(index) = self.search.result.files.iter().position(|file| file.path == *path) {
+                self.search.result.remove_file(index);
             }
         }
         self.update_replace_previews(cx);
@@ -1579,11 +1583,14 @@ impl Workbench {
             } else {
                 None
             };
+            let source_text = source_document.as_ref().map(|document| document.lines.join("\n"));
             let before = edits.len();
             for found in &matches {
                 let range = &found.range;
                 let text = if found.preview_was_cut() {
-                    match source_document.as_deref().and_then(|document| found.replace_string_from_source(&plan.pattern, plan.preserve_case, &document.lines)) {
+                    match source_document.as_deref().zip(source_text.as_deref()).and_then(|(document, text)| {
+                        found.replace_string_from_source_with_text(&plan.pattern, plan.preserve_case, &document.lines, text)
+                    }) {
                         Some(text) => text,
                         None => {
                             skipped += 1;

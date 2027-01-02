@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::editor::Position;
 use crate::editor::find::replace_pattern::replace_with_case_preserved;
-use crate::editor::find::search::{FindMatch, SearchParams, escape_regexp_characters, find_matches, find_next_match};
+use crate::editor::find::search::{FindMatch, SearchParams, escape_regexp_characters, find_first_match_in_text, find_matches, find_next_match};
 use crate::explorer::compare_file_names;
 use crate::untitled::take_utf16;
 
@@ -186,7 +186,16 @@ impl Match {
         if !self.preview_was_cut() {
             return None;
         }
-        pattern.replace_string_at_range(lines, self.range, preserve_case)
+        let text = lines.join("\n");
+        self.replace_string_from_source_with_text(pattern, preserve_case, lines, &text)
+    }
+
+    /// The same source re-match over `text` (the joined `lines`), reused for all cut matches of one file.
+    pub fn replace_string_from_source_with_text(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String], text: &str) -> Option<String> {
+        if !self.preview_was_cut() {
+            return None;
+        }
+        pattern.replace_string_at_range_in_text(lines, text, self.range, preserve_case)
     }
 
     /// `MatchImpl.replaceString`: the replacement, retried without `\r` and then with the surrounding preview for a
@@ -452,20 +461,21 @@ impl ReplacePattern {
         self.replacement_for_match(text, &found, preserve_case)
     }
 
-    /// The replacement for a match found at exactly `range` in the full `lines`, with the text before the match
-    /// available to lookbehind. Returns `None` when the source no longer has that exact match.
-    pub fn replace_string_at_range(&self, lines: &[String], range: SearchRange, preserve_case: bool) -> Option<String> {
+    /// The replacement for a match found at exactly `range` in the full `lines` (joined as `text`), with the text
+    /// before the match available to lookbehind. Returns `None` when the source no longer has that exact match.
+    pub fn replace_string_at_range_in_text(&self, lines: &[String], text: &str, range: SearchRange, preserve_case: bool) -> Option<String> {
         let first = lines.get(range.start_line)?;
         let last = lines.get(range.end_line)?;
         // Reject truncated/clamped columns: a column past the source line is not the captured match.
         if range.start_column > first.encode_utf16().count() || range.end_column > last.encode_utf16().count() {
             return None;
         }
-        let start = take_utf16(first, range.start_column).chars().count();
-        let end = take_utf16(last, range.end_column).chars().count();
+        let start_column = take_utf16(first, range.start_column).chars().count();
+        let end_column = take_utf16(last, range.end_column).chars().count();
+        let start_line_offset: usize = lines[..range.start_line].iter().map(|line| line.chars().count() + 1).sum();
         let params = SearchParams { search_string: &self.search, is_regex: true, match_case: self.match_case, word_separators: None };
-        let found = find_next_match(lines, &params, Position::new(range.start_line, start), true)?;
-        if found.range.start != Position::new(range.start_line, start) || found.range.end != Position::new(range.end_line, end) {
+        let found = find_first_match_in_text(text, &params, start_line_offset + start_column, true)?;
+        if found.range.start != Position::new(range.start_line, start_column) || found.range.end != Position::new(range.end_line, end_column) {
             return None;
         }
         let groups = found.matches.expect("captured");

@@ -216,6 +216,16 @@ fn find_matches_in_line(data: &SearchData, text: &str, line: usize, delta: usize
     }
 }
 
+/// The first match in `text` at or after the char offset `start`, with ranges in `text`'s own coordinates.
+/// This searches an already-joined multiline text so callers can reuse it for many matches in one file.
+pub fn find_first_match_in_text(text: &str, params: &SearchParams, start: usize, capture_matches: bool) -> Option<FindMatch> {
+    let data = params.parse_search_request()?;
+    let mut searcher = Searcher::new(&data, byte_offset(text, start));
+    let region = searcher.next(text)?;
+    let mut positions = Positions::new(text, Position::default());
+    Some(positions.find_match(&region, capture_matches))
+}
+
 /// `TextModelSearch.findNextMatch`: the first match at or after `start`, wrapping around the end.
 pub fn find_next_match(lines: &[String], params: &SearchParams, start: Position, capture_matches: bool) -> Option<FindMatch> {
     let data = params.parse_search_request()?;

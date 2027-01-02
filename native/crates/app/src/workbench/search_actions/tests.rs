@@ -19,7 +19,7 @@ use crate::workbench::Workbench;
 #[cfg(not(target_os = "macos"))]
 use crate::workbench::input_box_view::InputId;
 use crate::workbench::layout::Part;
-use crate::workbench::search_view::{MessagePart, RowKey, SearchField, SideBarView, keep_before_ellipsis};
+use crate::workbench::search_view::{MessagePart, RowAction, RowKey, SearchField, SideBarView, keep_before_ellipsis};
 
 fn search<'a>(name: &str, cx: &'a mut TestAppContext) -> (PathBuf, gpui::Entity<Workbench>, &'a mut VisualTestContext) {
     let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
@@ -379,6 +379,50 @@ fn replace_all_reads_two_cut_matches_sharing_one_preview_line(cx: &mut TestAppCo
     run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "(x+)", "replace": "<$1>", "isRegex": true, "triggerSearch": true })], cx);
     run(&workbench, "search.action.replaceAll", Vec::new(), cx);
     assert_eq!(std::fs::read_to_string(dir.join("long.txt")).unwrap(), format!("<{}> sep <{}>\n", "x".repeat(20_000), "x".repeat(20_000)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn a_deferred_row_replace_keeps_a_newer_search(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-row-generation", cx);
+    let path = dir.join("long.txt");
+    std::fs::write(&path, format!("start{}end\n", "x".repeat(20_000))).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "start(x+)end", "replace": "<$1>", "isRegex": true, "triggerSearch": true })], cx);
+    workbench.update_in(cx, |workbench, window, cx| {
+        let key = RowKey::File(path.clone());
+        workbench.search.focused = Some(key.clone());
+        workbench.search_row_action(&key, RowAction::Replace, window, cx);
+        workbench.search.input_mut(SearchField::Query).value.set_value("start".into());
+        workbench.search.input_mut(SearchField::Replace).value.set_value(String::new());
+        workbench.run_search(true, false, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!workbench.read_with(cx, |workbench, _| workbench.search.result.is_empty()), "a newer search keeps its results");
+    assert!(!message(&workbench, cx).contains("Replaced"), "{}", message(&workbench, cx));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn a_deferred_row_replace_selects_the_successor_row(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-row-successor", cx);
+    let path = dir.join("long.txt");
+    std::fs::write(&path, format!("alpha\nstart{}end\nbeta\n", "x".repeat(20_000))).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "alpha|beta|start(x+)end", "replace": "Z", "isRegex": true, "triggerSearch": true })], cx);
+    let (target, successor) = workbench.read_with(cx, |workbench, _| {
+        let file = workbench.search.result.files.iter().find(|file| file.path == path).unwrap();
+        let key = |line: usize| {
+            let found = file.matches.iter().find(|found| found.range.start_line == line).unwrap();
+            RowKey::Match(path.clone(), [found.range.start_line, found.range.start_column, found.range.end_line, found.range.end_column])
+        };
+        (key(1), key(2))
+    });
+    workbench.update_in(cx, |workbench, window, cx| {
+        workbench.search.focused = Some(target.clone());
+        workbench.search_row_action(&target, RowAction::Replace, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.search.focused.clone()), Some(successor));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("alpha\nZ\nbeta\n"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 

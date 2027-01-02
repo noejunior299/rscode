@@ -117,6 +117,8 @@ pub struct SearchView {
     pub result: SearchResult,
     /// Bumped for every new search state so a deferred operation can tell whether it still owns the view.
     pub(super) generation: u64,
+    /// Joined source text for replace previews of cut matches, keyed by path with model id and version.
+    pub(super) preview_sources: HashMap<PathBuf, (u32, u32, Arc<str>)>,
     /// The content pattern of the shown results, with smart case applied; models that change are searched with it.
     pub pattern: Option<search::query::PatternInfo>,
     /// The collapse state a row was given by the user or by a collapse or expand action.
@@ -169,6 +171,7 @@ impl SearchView {
             tree_view: false,
             result: SearchResult::default(),
             generation: 0,
+            preview_sources: HashMap::new(),
             pattern: None,
             collapsed: HashMap::new(),
             focused: None,
