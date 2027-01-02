@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 
 use files::watcher::{Change, Watcher};
 use futures::StreamExt;
-use futures::channel::{mpsc, oneshot};
+use futures::channel::mpsc;
+#[cfg(target_os = "linux")]
+use futures::channel::oneshot;
 use gpui::{App, Context, Global, KeyDownEvent, Keystroke, Subscription, Task, Window};
 use serde_json::{Value, json};
 
