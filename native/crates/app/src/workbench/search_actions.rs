@@ -1407,12 +1407,18 @@ impl Workbench {
                     return;
                 }
                 let row_key = key.clone();
+                let search_generation = self.search.generation;
                 self.replace_search_targets(&targets, cx, move |workbench, outcome, cx| {
-                    if outcome.applied && outcome.skipped == 0 && !matches!(&row_key, RowKey::Match(..)) {
-                        workbench.dismiss_search_row(&row_key, cx);
-                        workbench.update_result_count_message();
+                    // Also apply the search generation check here, before touching the view.
+                    if workbench.search.generation == search_generation && outcome.applied && outcome.skipped == 0 {
+                        if !matches!(&row_key, RowKey::Match(..)) {
+                            workbench.dismiss_search_row(&row_key, cx);
+                            workbench.update_result_count_message();
+                        }
                         if workbench.search.focused.as_ref() == Some(&row_key) || workbench.search.focused.is_none() {
-                            workbench.search.focus_and_select(None);
+                            let folders = workbench.search_folders();
+                            let rows = workbench.search.rows(&folders, Some(&workbench.collapse_results()));
+                            workbench.search.focus_and_select(position.and_then(|index| rows.get(index.min(rows.len().saturating_sub(1)))).map(|row| row.key.clone()));
                         }
                     }
                     cx.notify();
