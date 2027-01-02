@@ -57,8 +57,8 @@ struct ReplacePlan {
     pattern: ReplacePattern,
     preserve_case: bool,
     files: Vec<(String, PathBuf, Vec<Match>)>,
-    /// Model versions of the files already open when the plan was made.
-    open_versions: Vec<(String, PathBuf, u64)>,
+    /// Identity and version of the models already open when the plan was made.
+    open_models: Vec<(String, PathBuf, u32, u64)>,
     /// Target files with no model when the plan was made that were not loaded from disk either.
     unopened: Vec<(String, PathBuf)>,
 }
@@ -1406,11 +1406,17 @@ impl Workbench {
                 if !self.search.replace_active {
                     return;
                 }
-                self.replace_search_targets(&targets, cx, |_, _, cx| cx.notify());
-                // A file or folder replaced leaves the results; a replaced match follows its model.
-                if !matches!(key, RowKey::Match(..)) {
-                    self.dismiss_search_targets(&targets, cx);
-                }
+                let row_key = key.clone();
+                self.replace_search_targets(&targets, cx, move |workbench, outcome, cx| {
+                    if outcome.applied && outcome.skipped == 0 && !matches!(&row_key, RowKey::Match(..)) {
+                        workbench.dismiss_search_row(&row_key, cx);
+                        workbench.update_result_count_message();
+                        if workbench.search.focused.as_ref() == Some(&row_key) || workbench.search.focused.is_none() {
+                            workbench.search.focus_and_select(None);
+                        }
+                    }
+                    cx.notify();
+                });
             }
         }
         self.update_result_count_message();
@@ -1432,6 +1438,31 @@ impl Workbench {
         self.update_replace_previews(cx);
     }
 
+    /// Dismisses the current results row with the stable `RowKey`, after a deferred replace may have moved indexes.
+    fn dismiss_search_row(&mut self, key: &RowKey, cx: &mut Context<Self>) {
+        match key {
+            RowKey::File(path) => {
+                if let Some(index) = self.search.result.files.iter().position(|file| file.path == *path) {
+                    self.search.result.remove_file(index);
+                }
+            }
+            RowKey::Folder(folder) => {
+                let files: Vec<usize> = (0..self.search.result.files.len()).filter(|&index| self.search.result.files[index].path.starts_with(folder)).collect();
+                for index in files.into_iter().rev() {
+                    self.search.result.remove_file(index);
+                }
+            }
+            RowKey::Match(path, range) => {
+                if let Some(file) = self.search.result.files.iter().position(|file| file.path == *path)
+                    && let Some(index) = self.search.result.files[file].matches.iter().position(|found| [found.range.start_line, found.range.start_column, found.range.end_line, found.range.end_column] == *range)
+                {
+                    self.search.result.remove_match(file, index);
+                }
+            }
+        }
+        self.update_replace_previews(cx);
+    }
+
     /// `ReplaceService.replace`: one bulk edit of the matches' replace strings, then every edited model saves.
     /// Unopened files whose match was cut by the preview are read on the background executor, turned into models on
     /// the main thread, and that same model supplies both the replacement text and the bulk edit. Calls `on_done`
@@ -1441,7 +1472,7 @@ impl Workbench {
         let preserve_case = self.search.preserve_case;
         let mut files = Vec::new();
         let mut to_load: Vec<(String, PathBuf)> = Vec::new();
-        let mut open_versions = Vec::new();
+        let mut open_models = Vec::new();
         for &(file, index) in targets {
             let Some(file_match) = self.search.result.files.get(file) else { continue };
             let scheme = if self.editors.model("untitled", &file_match.path).is_some() { "untitled" } else { "file" };
@@ -1451,7 +1482,7 @@ impl Workbench {
             };
             let matches: Vec<Match> = indexes.into_iter().filter_map(|index| file_match.matches.get(index).cloned()).collect();
             if let Some(model) = self.editors.model(scheme, &file_match.path) {
-                open_versions.push((scheme.to_string(), file_match.path.clone(), u64::from(model.text_model().version_id)));
+                open_models.push((scheme.to_string(), file_match.path.clone(), model.model_id, u64::from(model.text_model().version_id)));
             } else if scheme == "file" && matches.iter().any(|found| found.preview_was_cut()) && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == &file_match.path) {
                 to_load.push((scheme.to_string(), file_match.path.clone()));
             }
@@ -1459,14 +1490,14 @@ impl Workbench {
         }
         let mut unopened = Vec::new();
         for (scheme, path, _) in &files {
-            if !open_versions.iter().any(|(known_scheme, known_path, _)| known_scheme == scheme && known_path == path)
+            if !open_models.iter().any(|(known_scheme, known_path, _, _)| known_scheme == scheme && known_path == path)
                 && !to_load.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == path)
                 && !unopened.iter().any(|(known_scheme, known_path)| known_scheme == scheme && known_path == path)
             {
                 unopened.push((scheme.clone(), path.clone()));
             }
         }
-        let plan = ReplacePlan { pattern, preserve_case, files, open_versions, unopened };
+        let plan = ReplacePlan { pattern, preserve_case, files, open_models, unopened };
         if to_load.is_empty() {
             let outcome = self.apply_search_replace_plan(plan, Vec::new(), cx);
             on_done(self, outcome, cx);
@@ -1496,9 +1527,9 @@ impl Workbench {
     /// changed during the read are skipped, and a cut match that cannot be re-matched is skipped and reported.
     fn apply_search_replace_plan(&mut self, plan: ReplacePlan, loaded: Vec<(String, PathBuf, std::io::Result<(Option<super::text_files::Stat>, Vec<u8>)>)>, cx: &mut Context<Self>) -> ReplaceOutcome {
         let mut unavailable: Vec<(String, PathBuf)> = Vec::new();
-        for (scheme, path, version) in &plan.open_versions {
-            let current = self.editors.model(scheme, path).map(|model| u64::from(model.text_model().version_id));
-            if current != Some(*version) {
+        for (scheme, path, model_id, version) in &plan.open_models {
+            let current = self.editors.model(scheme, path).map(|model| (model.model_id, u64::from(model.text_model().version_id)));
+            if current != Some((*model_id, *version)) {
                 unavailable.push((scheme.clone(), path.clone()));
             }
         }

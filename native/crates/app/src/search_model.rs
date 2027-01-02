@@ -457,6 +457,10 @@ impl ReplacePattern {
     pub fn replace_string_at_range(&self, lines: &[String], range: SearchRange, preserve_case: bool) -> Option<String> {
         let first = lines.get(range.start_line)?;
         let last = lines.get(range.end_line)?;
+        // Reject truncated/clamped columns: a column past the source line is not the captured match.
+        if range.start_column > first.encode_utf16().count() || range.end_column > last.encode_utf16().count() {
+            return None;
+        }
         let start = take_utf16(first, range.start_column).chars().count();
         let end = take_utf16(last, range.end_column).chars().count();
         let params = SearchParams { search_string: &self.search, is_regex: true, match_case: self.match_case, word_separators: None };

@@ -8910,8 +8910,8 @@
 			"workspaceOpenedMessage": "Không thể lưu không gian làm việc '{0}'"
 		},
 		"rscode/workbench/search": {
-			"replaceFailed": "Search replace failed: {0}",
-			"replaceSkipped": "Search replace skipped {0} match(es) that could not be applied safely."
+			"replaceFailed": "Thay thế khi tìm kiếm thất bại: {0}",
+			"replaceSkipped": "Tìm kiếm và thay thế đã bỏ qua {0} kết quả trùng khớp không thể áp dụng an toàn."
 		}
 	}
 }

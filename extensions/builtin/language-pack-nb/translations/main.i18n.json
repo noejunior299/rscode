@@ -8908,8 +8908,8 @@
 			"workspaceOpenedMessage": "Kan ikke lagre arbeidsområdet «{0}»"
 		},
 		"rscode/workbench/search": {
-			"replaceFailed": "Search replace failed: {0}",
-			"replaceSkipped": "Search replace skipped {0} match(es) that could not be applied safely."
+			"replaceFailed": "Søk og erstatt mislyktes: {0}",
+			"replaceSkipped": "Søk og erstatt hoppet over {0} treff som ikke kunne brukes trygt."
 		}
 	}
 }

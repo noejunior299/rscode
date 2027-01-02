@@ -635,6 +635,14 @@ fn a_cut_match_replacement_falls_back_to_the_line_for_a_lookahead() {
 }
 
 #[test]
+fn a_cut_match_replacement_rejects_columns_past_the_source_line() {
+    let found = Match::new(vec!["start".to_string()], one_line(0, 5, 20_005), one_line(0, 5, 20_005));
+    assert!(found.preview_was_cut());
+    let pattern = pattern("y", "(?<=start)x+|$", true);
+    assert_eq!(found.replace_string_from_source(&pattern, false, &["z".to_string()]), None);
+}
+
+#[test]
 fn a_cut_match_replacement_rematches_on_the_full_line_for_a_lookbehind() {
     let line = format!("start{}end", "x".repeat(20_000));
     let found = Match::new(vec![line[..100].to_string()], one_line(0, 5, 20_005), one_line(0, 5, 20_005));
