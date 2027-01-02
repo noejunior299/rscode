@@ -1118,6 +1118,7 @@ impl Workbench {
     /// `clearSearchResults`: with `clear_input` the inputs empty too, the include and exclude ones once the others are.
     pub(super) fn clear_search_results(&mut self, clear_input: bool, cx: &mut Context<Self>) {
         self.search.generation = self.search.generation.wrapping_add(1);
+        self.search.preview_sources.clear();
         self.search.result = Default::default();
         self.search.focus_and_select(None);
         self.search.message = None;
@@ -1348,9 +1349,9 @@ impl Workbench {
                 if let Some(text) = cached {
                     Some(text)
                 } else {
-                    let joined: Arc<str> = document.lines.join("\n").into();
-                    self.search.preview_sources.insert(path.to_path_buf(), (source.model_id, version, joined.clone()));
-                    Some(joined)
+                    let source_text = Arc::new(crate::search_model::SourceText::new(&document.lines));
+                    self.search.preview_sources.insert(path.to_path_buf(), (source.model_id, version, source_text.clone()));
+                    Some(source_text)
                 }
             } else {
                 None
@@ -1362,7 +1363,7 @@ impl Workbench {
                 let suffix = &lines[range.end_line][byte(&lines[range.end_line], range.end_column)..];
                 let replaced = if found.preview_was_cut() {
                     let Some(source_text) = source_text.as_deref() else { continue };
-                    let Some(replaced) = found.replace_string_from_source_with_text(&pattern, preserve_case, &document.lines, source_text) else { continue };
+                    let Some(replaced) = found.replace_string_from_source_in(&pattern, preserve_case, &document.lines, source_text) else { continue };
                     replaced
                 } else {
                     found.replace_string(&pattern, preserve_case)
@@ -1471,6 +1472,15 @@ impl Workbench {
             }
         }
         self.update_replace_previews(cx);
+    }
+
+    /// Removes cached preview source text when its replace-preview model has closed.
+    pub(super) fn prune_replace_preview_sources(&mut self) {
+        if self.search.preview_sources.is_empty() {
+            return;
+        }
+        let open: Vec<PathBuf> = self.search.preview_sources.keys().filter(|path| self.editors.model("private", &replace_preview_path(path)).is_some()).cloned().collect();
+        self.search.preview_sources.retain(|path, _| open.contains(path));
     }
 
     /// `ReplaceService.replace`: one bulk edit of the matches' replace strings, then every edited model saves.
@@ -1583,13 +1593,13 @@ impl Workbench {
             } else {
                 None
             };
-            let source_text = source_document.as_ref().map(|document| document.lines.join("\n"));
+            let source_text = source_document.as_ref().map(|document| crate::search_model::SourceText::new(&document.lines));
             let before = edits.len();
             for found in &matches {
                 let range = &found.range;
                 let text = if found.preview_was_cut() {
-                    match source_document.as_deref().zip(source_text.as_deref()).and_then(|(document, text)| {
-                        found.replace_string_from_source_with_text(&plan.pattern, plan.preserve_case, &document.lines, text)
+                    match source_document.as_deref().zip(source_text.as_ref()).and_then(|(document, source)| {
+                        found.replace_string_from_source_in(&plan.pattern, plan.preserve_case, &document.lines, source)
                     }) {
                         Some(text) => text,
                         None => {

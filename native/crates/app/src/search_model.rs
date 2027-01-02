@@ -15,9 +15,35 @@ use serde_json::Value;
 
 use crate::editor::Position;
 use crate::editor::find::replace_pattern::replace_with_case_preserved;
-use crate::editor::find::search::{FindMatch, SearchParams, escape_regexp_characters, find_first_match_in_text, find_matches, find_next_match};
+use crate::editor::find::search::{FindMatch, SearchParams, escape_regexp_characters, find_first_match_bytes, find_matches, find_next_match, is_multiline_regex_source};
 use crate::explorer::compare_file_names;
 use crate::untitled::take_utf16;
+
+/// The source lines joined by `\n`, with the byte offset of each line start, reused for all cut matches of a file.
+#[derive(Clone, Debug)]
+pub struct SourceText {
+    text: Arc<str>,
+    line_starts: Arc<[usize]>,
+}
+
+impl SourceText {
+    pub fn new(lines: &[String]) -> Self {
+        let mut text = String::new();
+        let mut line_starts = Vec::with_capacity(lines.len());
+        for (index, line) in lines.iter().enumerate() {
+            if index > 0 {
+                text.push('\n');
+            }
+            line_starts.push(text.len());
+            text.push_str(line);
+        }
+        SourceText { text: text.into(), line_starts: line_starts.into() }
+    }
+
+    fn line_start(&self, line: usize) -> Option<usize> {
+        self.line_starts.get(line).copied()
+    }
+}
 
 /// `MatchImpl`: one range of a text search match, with the preview lines it was found in.
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +126,7 @@ fn hears_every_change(folder_query: &FolderQuery, watch_excludes: &[String]) -> 
 }
 
 impl Match {
+    #[cfg(test)]
     pub fn new(preview_lines: impl Into<Arc<[String]>>, preview_range: SearchRange, range: SearchRange) -> Self {
         Self::new_with_cut(preview_lines, preview_range, range, false)
     }
@@ -182,20 +209,20 @@ impl Match {
     /// `match.replaceString` over the source lines when the preview was cut, else `None`. The pattern is re-matched
     /// against the full source lines at the match's start so lookbehind sees the text before it; `None` means the
     /// match could not be found again and the caller must skip it instead of using the cut preview.
+    #[cfg(test)]
     pub fn replace_string_from_source(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String]) -> Option<String> {
         if !self.preview_was_cut() {
             return None;
         }
-        let text = lines.join("\n");
-        self.replace_string_from_source_with_text(pattern, preserve_case, lines, &text)
+        self.replace_string_from_source_in(pattern, preserve_case, lines, &SourceText::new(lines))
     }
 
-    /// The same source re-match over `text` (the joined `lines`), reused for all cut matches of one file.
-    pub fn replace_string_from_source_with_text(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String], text: &str) -> Option<String> {
+    /// The same source re-match over the cached joined `source`, reused for all cut matches of one file.
+    pub fn replace_string_from_source_in(&self, pattern: &ReplacePattern, preserve_case: bool, lines: &[String], source: &SourceText) -> Option<String> {
         if !self.preview_was_cut() {
             return None;
         }
-        pattern.replace_string_at_range_in_text(lines, text, self.range, preserve_case)
+        pattern.replace_string_at_range_in_source(lines, source, self.range, preserve_case)
     }
 
     /// `MatchImpl.replaceString`: the replacement, retried without `\r` and then with the surrounding preview for a
@@ -461,24 +488,37 @@ impl ReplacePattern {
         self.replacement_for_match(text, &found, preserve_case)
     }
 
-    /// The replacement for a match found at exactly `range` in the full `lines` (joined as `text`), with the text
-    /// before the match available to lookbehind. Returns `None` when the source no longer has that exact match.
-    pub fn replace_string_at_range_in_text(&self, lines: &[String], text: &str, range: SearchRange, preserve_case: bool) -> Option<String> {
+    /// The replacement for a match found at exactly `range` in the source, with the text before the match
+    /// available to lookbehind. Non-multiline patterns search only the match's line; multiline patterns search the
+    /// cached joined source. Returns `None` when the source no longer has that exact match.
+    pub fn replace_string_at_range_in_source(&self, lines: &[String], source: &SourceText, range: SearchRange, preserve_case: bool) -> Option<String> {
         let first = lines.get(range.start_line)?;
         let last = lines.get(range.end_line)?;
         // Reject truncated/clamped columns: a column past the source line is not the captured match.
         if range.start_column > first.encode_utf16().count() || range.end_column > last.encode_utf16().count() {
             return None;
         }
-        let start_column = take_utf16(first, range.start_column).chars().count();
-        let end_column = take_utf16(last, range.end_column).chars().count();
-        let start_line_offset: usize = lines[..range.start_line].iter().map(|line| line.chars().count() + 1).sum();
+        let start_byte = take_utf16(first, range.start_column).len();
+        let end_byte = take_utf16(last, range.end_column).len();
         let params = SearchParams { search_string: &self.search, is_regex: true, match_case: self.match_case, word_separators: None };
-        let found = find_first_match_in_text(text, &params, start_line_offset + start_column, true)?;
-        if found.range.start != Position::new(range.start_line, start_column) || found.range.end != Position::new(range.end_line, end_column) {
-            return None;
-        }
-        let groups = found.matches.expect("captured");
+        let groups = if is_multiline_regex_source(&self.search) {
+            let start = source.line_start(range.start_line)? + start_byte;
+            let end = source.line_start(range.end_line)? + end_byte;
+            let (found, groups) = find_first_match_bytes(&source.text, &params, start, true)?;
+            if found != (start..end) {
+                return None;
+            }
+            groups
+        } else {
+            if range.start_line != range.end_line {
+                return None;
+            }
+            let (found, groups) = find_first_match_bytes(first, &params, start_byte, true)?;
+            if found != (start_byte..end_byte) {
+                return None;
+            }
+            groups
+        };
         let matched = groups.first().cloned().unwrap_or_default();
         // Build the replacement from the match text alone, so `$'` does not see text after the match in its line.
         self.replacement_for_match(&matched, &TextMatch { start: 0, groups }, preserve_case)

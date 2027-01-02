@@ -386,19 +386,26 @@ fn replace_all_reads_two_cut_matches_sharing_one_preview_line(cx: &mut TestAppCo
 fn a_deferred_row_replace_keeps_a_newer_search(cx: &mut TestAppContext) {
     let (dir, workbench, cx) = search("search-row-generation", cx);
     let path = dir.join("long.txt");
-    std::fs::write(&path, format!("start{}end\n", "x".repeat(20_000))).unwrap();
+    std::fs::write(&path, format!("keep\nstart{}end\n", "x".repeat(20_000))).unwrap();
     run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "start(x+)end", "replace": "<$1>", "isRegex": true, "triggerSearch": true })], cx);
     workbench.update_in(cx, |workbench, window, cx| {
         let key = RowKey::File(path.clone());
         workbench.search.focused = Some(key.clone());
         workbench.search_row_action(&key, RowAction::Replace, window, cx);
-        workbench.search.input_mut(SearchField::Query).value.set_value("start".into());
-        workbench.search.input_mut(SearchField::Replace).value.set_value(String::new());
-        workbench.run_search(true, false, window, cx);
+        // A newer search for "keep" has completed before the deferred read finishes.
+        workbench.search.input_mut(SearchField::Query).value.set_value("keep".into());
+        workbench.search.pattern = Some(search::query::PatternInfo { pattern: "keep".into(), is_reg_exp: false, is_word_match: false, is_case_sensitive: false, is_multiline: false });
+        let lines: Vec<String> = std::fs::read_to_string(&path).unwrap().split('\n').map(str::to_string).collect();
+        let mut file = crate::search_model::FileMatch { path: path.clone(), folder: 0, ..Default::default() };
+        file.update_from_lines(&lines, &SearchParams { search_string: "keep", is_regex: false, match_case: true, word_separators: None });
+        workbench.search.generation = workbench.search.generation.wrapping_add(1);
+        workbench.search.result = crate::search_model::SearchResult { files: vec![file] };
+        workbench.search.focused = Some(key);
     });
     cx.run_until_parked();
-    assert!(!workbench.read_with(cx, |workbench, _| workbench.search.result.is_empty()), "a newer search keeps its results");
-    assert!(!message(&workbench, cx).contains("Replaced"), "{}", message(&workbench, cx));
+    assert_eq!(result_files(&workbench, &dir, cx), [("long.txt".to_string(), 1)], "a newer search keeps its results");
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.search.focused.clone()), Some(RowKey::File(path.clone())));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("keep\n<{}>\n", "x".repeat(20_000)));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -423,6 +430,24 @@ fn a_deferred_row_replace_selects_the_successor_row(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(workbench.read_with(cx, |workbench, _| workbench.search.focused.clone()), Some(successor));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("alpha\nZ\nbeta\n"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn replace_all_keeps_a_single_line_cut_match_on_its_line(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = search("search-replace-single-line", cx);
+    let line = format!("{}\n", "x".repeat(20_000));
+    std::fs::write(dir.join("long.txt"), &line).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "(x+)(?=(\\s*))", "replace": "<$2>", "isRegex": true, "triggerSearch": true })], cx);
+    run(&workbench, "search.action.replaceAll", Vec::new(), cx);
+    assert_eq!(std::fs::read_to_string(dir.join("long.txt")).unwrap(), "<>\n");
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let (dir, workbench, cx) = search("search-replace-single-line-greedy", cx);
+    std::fs::write(dir.join("long.txt"), format!("{}\n", "x".repeat(20_000))).unwrap();
+    run(&workbench, "workbench.action.findInFiles", vec![json!({ "query": "x+\\s*", "replace": "Y", "isRegex": true, "triggerSearch": true })], cx);
+    run(&workbench, "search.action.replaceAll", Vec::new(), cx);
+    assert_eq!(std::fs::read_to_string(dir.join("long.txt")).unwrap(), "Y\n");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
