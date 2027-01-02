@@ -324,8 +324,14 @@ impl Workbench {
     fn linux_layout_of_key_press(&self, key_code: Option<u32>, keystroke: &Keystroke, window: &Window) -> bool {
         let Some(code) = key_code.and_then(crate::keyboard_layout::dom_code) else { return false };
         let composing = self.marked_text.is_some() || self.input_composing() || self.terminal_composing(window);
-        let key = keystroke.key_char.as_deref().unwrap_or(keystroke.key.as_str());
-        crate::keyboard_layout::validate_key_press(&crate::keyboard_layout::KeyPress { code, key, alt_graph_key: false, is_composing: composing })
+        let key = match keystroke.key_char.as_deref() {
+            Some(key_char) => key_char.to_owned(),
+            // Control turns a letter into a control character and removes key_char; use the character the active
+            // layout produces for this physical key rather than the US fallback name in `keystroke.key`.
+            None if keystroke.modifiers.control => crate::keyboard_layout::current_layout_character(code, keystroke.modifiers.shift).unwrap_or_else(|| keystroke.key.clone()),
+            None => keystroke.key.clone(),
+        };
+        crate::keyboard_layout::validate_key_press(&crate::keyboard_layout::KeyPress { code, key: &key, alt_graph_key: false, is_composing: composing })
     }
 
     /// keybindingService.ts `endKeybindingRepeatOnInput`: pointer down, window blur or input taken by a widget.

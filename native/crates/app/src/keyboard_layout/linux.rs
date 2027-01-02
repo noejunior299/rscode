@@ -162,6 +162,20 @@ impl LinuxState {
         self.selected = Some(layout);
         true
     }
+
+    /// The one-character result of `code` in the active (or press-selected) layout, without Control transformation.
+    fn layout_character(&self, code: &str, shift: bool) -> Option<String> {
+        let mapping = self.selected.as_ref().map_or(&self.mapping, |layout| &layout.mapping);
+        let entry = mapping.get(code)?.as_object()?;
+        let field = if shift { "withShift" } else { "value" };
+        entry.get(field)?.as_str().filter(|key| key.chars().count() == 1).map(str::to_owned)
+    }
+}
+
+/// The character `code` produces in the active layout with Shift as given, ignoring Control's transformation.
+pub fn current_layout_character(code: &str, shift: bool) -> Option<String> {
+    let state = STATE.lock().expect("the Linux keyboard layout lock is never poisoned");
+    state.as_ref()?.layout_character(code, shift)
 }
 
 struct X11Layouts {
@@ -717,6 +731,24 @@ mod tests {
         assert_eq!(state.mapping["KeyA"]["value"], json!("ф"));
         let selected = state.selected.as_ref().unwrap();
         assert_eq!(selected.mapping["KeyA"]["value"], json!("a"));
+    }
+
+    #[test]
+    fn ctrl_key_layout_character_comes_from_the_active_layout() {
+        let us = crate::keyboard_mapper::tests::raw_mapping("linux_en_us");
+        let ru = crate::keyboard_mapper::tests::raw_mapping("linux_ru");
+        let layout = |name: &str, mapping: &Value| LayoutData { info: json!({ "layout": name, "group": 0 }), mapping: mapping.clone() };
+        let mut state = LinuxState {
+            info: json!({ "layout": "ru", "group": 0 }),
+            mapping: ru.clone(),
+            layouts: vec![layout("us", &us), layout("ru", &ru)],
+            selected: None,
+        };
+        assert_eq!(state.layout_character("KeyF", false).as_deref(), Some("а"));
+        assert_eq!(state.layout_character("KeyF", true).as_deref(), Some("А"));
+        let ctrl_y = |key| KeyPress { code: "KeyF", key, alt_graph_key: false, is_composing: false };
+        assert!(!state.validate_key_press(&ctrl_y("а")), "Ctrl+F on the Russian layout keeps Russian");
+        assert!(state.validate_key_press(&ctrl_y("f")), "a Latin key still selects the US layout");
     }
 
     #[test]

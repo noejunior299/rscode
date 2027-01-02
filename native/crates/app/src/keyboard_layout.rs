@@ -9,7 +9,7 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]
-pub use linux::{begin_layout_load, current_key_event, current_layout_info, current_raw_mapping, dom_code, has_loaded_layout, layout_generation, load_layout, set_wayland_keymap, validate_key_press, xkb_key_code};
+pub use linux::{begin_layout_load, current_key_event, current_layout_character, current_layout_info, current_raw_mapping, dom_code, has_loaded_layout, layout_generation, load_layout, set_wayland_keymap, validate_key_press, xkb_key_code};
 #[cfg(target_os = "macos")]
 pub use macos::{current_key_event, current_layout_info, current_physical_key, current_raw_mapping, input_method_active};
 #[cfg(target_os = "windows")]
